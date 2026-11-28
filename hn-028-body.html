@@ -1,0 +1,79 @@
+<p>With subscription pricing, next month's revenue is mostly known on the first day of the month. Contracts say what customers will pay. Forecasting is about new deals and churn at the edges.</p>
+<p>Usage-based pricing breaks that. Revenue is whatever customers consume, and consumption moves with their business, their seasons, and their own customers. Next month's revenue isn't written in any contract. It has to be forecast, account by account, the way a supply chain forecasts demand for thousands of products.</p>
+<p>That turns out to be good news, because demand planners have spent decades working out how to do it. Here are the ideas that transfer, with a simulation you can adapt.</p>
+<h2>Idea one: forecast at the account level, report the total</h2>
+<p>Planners forecast each product separately and add them up. Each product has its own trend and its own noise, and averaging them together first throws away information.</p>
+<p>The same goes for usage. Each account has its own growth rate and its own volatility. I simulated 300 accounts over 24 months, each with its own size, trend, and noise, plus a seasonal pattern with dips in summer and December, and a shared monthly shock that hits everyone at once, the way a slow economic month does.</p>
+<p>The forecast for each account is deliberately simple: take the last three months, remove the seasonal effect, apply the account's recent trend, and put the season back.</p>
+<pre><code class="language-python">"""Forecasting usage-based revenue like demand: per-account forecasts, backtested errors, and a safety margin."""
+import random
+import statistics
+
+random.seed(28)
+MONTHS = 24
+SEASON = [1.0, 1.0, 1.05, 1.0, 1.0, 0.97, 0.92, 0.95, 1.03, 1.05, 1.02, 0.88]   # summer and December dips
+
+SHOCK = [random.gauss(1, 0.03) for _ in range(MONTHS)]   # a slow month hits everyone at once
+accounts = []
+for a in range(300):
+    size = random.lognormvariate(8, 1.6)
+    growth = random.gauss(0.015, 0.02)
+    noise = random.choice([0.05, 0.10, 0.25])
+    usage, level = [], size
+    for m in range(MONTHS):
+        level *= 1 + growth + random.gauss(0, 0.02)
+        usage.append(max(0.0, level * SEASON[m % 12] * SHOCK[m] * random.gauss(1, noise)))
+    accounts.append(usage)
+
+
+def forecast(series, m):
+    """Next month for one account: last 3 months, deseasonalized, times this account's recent trend, reseasonalized."""
+    base = [series[k] / SEASON[k % 12] for k in range(m - 3, m)]
+    trend = (base[-1] / base[0]) ** 0.5 if base[0] &gt; 0 else 1.0
+    return statistics.mean(base) * trend * SEASON[m % 12]
+
+
+errors, totals = [], []
+for m in range(12, MONTHS):                       # backtest: forecast each of the last 12 months from the data before it
+    f = sum(forecast(s, m) for s in accounts)
+    actual = sum(s[m] for s in accounts)
+    errors.append(actual / f - 1)
+    totals.append((m, f, actual))
+
+wape = sum(abs(a - f) for _, f, a in totals) / sum(a for _, _, a in totals)
+sd = statistics.stdev(errors)
+print(f"backtest over 12 months: WAPE {wape:.1%}, bias {statistics.mean(errors):+.1%}, sd of error {sd:.1%}")
+
+# where does the error come from? share of squared error from the 10 biggest accounts
+big = sorted(range(300), key=lambda i: -sum(accounts[i]))[:10]
+sq_big = sum((accounts[i][m] - forecast(accounts[i], m)) ** 2 for i in big for m in range(12, MONTHS))
+sq_all = sum((s[m] - forecast(s, m)) ** 2 for s in accounts for m in range(12, MONTHS))
+rev_big = sum(sum(accounts[i]) for i in big) / sum(sum(s) for s in accounts)
+print(f"10 biggest accounts: {rev_big:.0%} of revenue, {sq_big / sq_all:.0%} of squared forecast error")
+
+# next month, with a planning floor like safety stock: plan on the forecast minus 1.28 standard deviations (P10)
+nxt = sum(forecast(s, MONTHS) for s in accounts)
+print(f"\nnext month forecast {nxt:,.0f}; P10 floor {nxt * (1 - 1.28 * sd):,.0f}; P90 {nxt * (1 + 1.28 * sd):,.0f}")</code></pre>
+<h2>Idea two: backtest, then measure the error</h2>
+<p>You can't plan around a forecast until you know how wrong it usually is. Planners measure this by backtesting: pretend it's a past month, forecast it using only the data you'd have had at the time, and compare with what happened. Repeat for a year of months.</p>
+<pre><code>backtest over 12 months: WAPE 5.9%, bias +1.2%, sd of error 7.1%
+10 biggest accounts: 33% of revenue, 89% of squared forecast error</code></pre>
+<p>The forecast misses by about 6% of revenue in a typical month (WAPE), and runs slightly low on average (a bias of +1.2% means actuals came in a little above the forecast). The standard deviation of the error is about 7%. That's the number planning needs.</p>
+<h2>Idea three: the error is concentrated</h2>
+<p>Look at the second line. The ten biggest accounts are a third of revenue but 89% of the squared forecast error. That's not a quirk. A big account's swings are big in dollars, and dollar errors are what move the total. Small accounts' errors mostly cancel each other out.</p>
+<p>Planners call this out when they segment products for attention: a small number of high-value, high-variability items deserve a human planner, and the rest can run on a formula. For usage revenue, it means the forecast for your top ten accounts deserves real attention, ideally including a conversation with the account team about what each customer is planning. The other 290 can run on the formula.</p>
+<h2>Idea four: plan on a range, not a number</h2>
+<p>Next month's forecast from the simulation:</p>
+<pre><code>next month forecast 4,726,667; P10 floor 4,298,755; P90 5,154,579</code></pre>
+<p>A planner never commits stock to a single demand number. They hold safety stock, an amount based on the size of the forecast error, so that they run out only rarely.</p>
+<p>Revenue planning needs the same thing in reverse. If you commit to spending, hiring, or giving guidance based on usage revenue, base the commitment on a number you're very likely to beat. Here, the P10 floor is the forecast minus 1.28 standard deviations of error, a level revenue should come in above about nine months out of ten. In this simulation, that's about 9% below the point forecast.</p>
+<p>That gap is the cost of usage-based pricing. Subscription revenue doesn't need much of a floor. Usage revenue does. Teams that don't plan for it end up cutting spending in the months usage dips.</p>
+<h2>Idea five: watch the bias</h2>
+<p>Planners track bias separately from accuracy, because a biased forecast can be fixed and a noisy one can't. A simple trend forecast in a growing business tends to run a little low, as it does here. If bias stays on one side month after month, adjust the method. Don't just pad the number.</p>
+<h2>What changes in practice</h2>
+<p><strong>Revenue forecasting moves closer to the product.</strong> Usage depends on how customers use the product. The best forecasting inputs are often product signals: active users, new projects, usage trends inside the month.</p>
+<p><strong>Account teams own forecasts for big accounts.</strong> Like a planner managing key items, they should explain the forecast for each large account every month, and know when a customer is about to scale up or down.</p>
+<p><strong>Finance gets a range.</strong> Report point forecast, P10, and P90 together. The range is real information about risk, not a sign the forecast is weak.</p>
+<p><strong>Commitments become a safety stock decision.</strong> Many usage-based companies sell committed-spend contracts, where customers commit to a minimum. Commitments are the revenue equivalent of a supply contract: they shrink the error band. Track what share of revenue is committed, because that share determines how wide the floor needs to be.</p>
+<p>Supply chain teams learned long ago that you can't plan to an exact demand number. You plan to a forecast, a known error, and a buffer. Usage-based pricing puts revenue teams in the same position, and the same methods work.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about forecasting and what demand planning can teach revenue teams at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
