@@ -1,0 +1,70 @@
+<p>A customer signs a $120,000 annual contract on January 1 and pays the whole thing up front. How much revenue did you make in January?</p>
+<p>If you said $120,000, you're thinking like a sales team. If you said $10,000, you're thinking like an accountant. The other $110,000 is deferred revenue: cash you've collected for a service you haven't delivered yet. It sits on the balance sheet as a liability, because if you stopped serving the customer tomorrow, you'd owe most of it back.</p>
+<p>People in revenue operations don't need to be accountants. But a lot of misunderstandings between sales and finance come down to this one idea, and it's surprisingly easy to model in SQL once you see the pieces. This is the simplified version. Real revenue recognition has rules and judgment calls that belong to your accounting team, but the core mechanics are the same.</p>
+<h2>Three numbers from one contract</h2>
+<p>Every subscription contract produces three different streams over time:</p>
+<ul><li><strong>Bookings:</strong> the contract value, counted when it's signed. $120,000 in January.</li><li><strong>Billings:</strong> invoices, counted when they're issued. Depends on billing terms: $120,000 in January if billed annually up front, or $30,000 a quarter if billed quarterly.</li><li><strong>Revenue:</strong> earned as the service is delivered. For a straightforward subscription, spread evenly over the term: $10,000 a month.</li></ul>
+<p>Deferred revenue is the running difference between billings and revenue. Bill ahead of delivery and it goes up. Deliver and it comes down.</p>
+<h2>Modeling it</h2>
+<p>Three contracts, with different starts, lengths, and billing terms:</p>
+<pre><code>contract_id,customer,start_month,months,total_value,billing
+1,Acme,2026-01-01,12,120000,annual_upfront
+2,Birch,2026-03-01,12,60000,quarterly
+3,Cobalt,2026-04-01,24,240000,annual_upfront</code></pre>
+<p>First, two views: one row per contract per month for revenue, and one row per invoice for billings.</p>
+<pre><code class="language-sql">-- one row per contract per month: revenue earned that month (straight-line by month)
+create or replace view recognition as
+select c.contract_id, c.customer,
+       (c.start_month + to_months(m))::date as month,
+       c.total_value / c.months as recognized
+from contracts c, range(0, 100) r(m)
+where m &lt; c.months;
+
+-- one row per invoice: annual contracts bill each year up front, quarterly ones every three months
+create or replace view invoices as
+select c.contract_id, c.customer,
+       (c.start_month + to_months(m))::date as month,
+       c.total_value / c.months * case c.billing when 'annual_upfront' then 12 else 3 end as billed
+from contracts c, range(0, 100) r(m)
+where m &lt; c.months
+  and m % case c.billing when 'annual_upfront' then 12 else 3 end = 0;</code></pre>
+<p>Then the waterfall: for each month, what was billed, what was recognized, and the deferred balance at month end.</p>
+<pre><code class="language-sql">-- deferred revenue at each month end = everything billed so far minus everything recognized so far
+with months as (
+    select unnest(generate_series(date '2026-01-01', date '2026-12-01', interval 1 month))::date as month
+),
+by_month as (
+    select m.month,
+           coalesce((select sum(billed) from invoices i where i.month = m.month), 0) as billed,
+           coalesce((select sum(recognized) from recognition r where r.month = m.month), 0) as recognized,
+           coalesce((select sum(billed) from invoices i where i.month &lt;= m.month), 0)
+             - coalesce((select sum(recognized) from recognition r where r.month &lt;= m.month), 0) as deferred_balance
+    from months m
+)
+select strftime(month, '%b') as month, billed, recognized, deferred_balance
+from by_month
+order by by_month.month;</code></pre>
+<pre><code>month   billed  recognized  deferred_balance
+  Jan 120000.0     10000.0          110000.0
+  Feb      0.0     10000.0          100000.0
+  Mar  15000.0     15000.0          100000.0
+  Apr 120000.0     25000.0          195000.0
+  May      0.0     25000.0          170000.0
+  Jun  15000.0     25000.0          160000.0
+  Jul      0.0     25000.0          135000.0
+  Aug      0.0     25000.0          110000.0
+  Sep  15000.0     25000.0          100000.0
+  Oct      0.0     25000.0           75000.0
+  Nov      0.0     25000.0           50000.0
+  Dec  15000.0     25000.0           40000.0</code></pre>
+<p>Read it like a bank balance. In January, Acme pays $120,000 and $10,000 is earned, so $110,000 is owed in service. Each month, $10,000 more is earned and the balance falls. In April, Cobalt's first annual invoice of $120,000 arrives and the balance jumps. By December, Acme's year is fully delivered, and what's left is three months of Cobalt and one month of Birch.</p>
+<p>Notice that Birch, billed quarterly, barely touches the deferred balance. Quarterly billing keeps cash and revenue close together. Annual upfront billing creates a big balance and a big pile of cash early.</p>
+<h2>Why revenue teams should care</h2>
+<p><strong>Cash and revenue are different conversations.</strong> A sales leader who pushes for annual upfront billing is improving cash flow, not revenue. A finance leader who asks for monthly billing to reduce discounts is trading cash for something else. Both are legitimate, but they're about cash, and everyone should say so.</p>
+<p><strong>Deferred revenue is a forecast you already have.</strong> Most of next year's revenue from current contracts is sitting in the deferred balance and the remaining contract schedule. Add contracted-but-not-yet-billed amounts and you get remaining performance obligations, a number public software companies report. Your CFO probably already watches it.</p>
+<p><strong>It explains the gap between bookings and the income statement.</strong> A huge December quarter in bookings barely moves December revenue. Most of it shows up over the next 12 months. When a sales team says "we had a record quarter" and finance says "revenue was flat," they can both be right.</p>
+<p><strong>It catches billing problems.</strong> If the deferred balance suddenly falls when no contract ended, an invoice probably didn't go out. Checking recognized revenue against the billing schedule each month is a cheap, early warning.</p>
+<h2>What this leaves out</h2>
+<p>Real revenue recognition is more involved. Accountants often prorate by day rather than month. Contracts with setup fees, services, or hardware split the price across separate obligations. Usage-based charges are recognized as used. Discounts, credits, and contract changes all have rules. Under the main accounting standards for this (ASC 606 in the US, IFRS 15 elsewhere), many of these depend on judgment.</p>
+<p>So don't use a model like this to close the books. Use it to understand the shape of the numbers, to explain them to sales, and to check the official numbers for anything that looks off. When your model and finance's numbers disagree, the conversation about why will teach you more than either number.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about the numbers that sit between sales and finance at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
