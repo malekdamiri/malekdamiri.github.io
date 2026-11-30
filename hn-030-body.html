@@ -1,0 +1,73 @@
+<p>Every CRM older than a couple of years has duplicate accounts. Someone imports a list from an event. A rep creates an account instead of searching. An integration creates its own record when it can't find a match. A customer that rebranded gets a second account under the new name.</p>
+<p>Each duplicate seems harmless on its own. Together, they cost real money, mostly in ways nobody tracks. Two reps work the same company and both send outreach. A customer's support history sits on one record and their renewal on another, so nobody sees the full picture. Revenue by account is split, so a large customer looks like two medium ones and gets the wrong coverage. Enrichment tools charge per record, so you pay twice. And lead routing sends a new contact to whichever duplicate it matches first, which may belong to someone who left.</p>
+<p>Finding duplicates is mostly SQL, as long as you test your matching rules instead of trusting them.</p>
+<h2>Normalize first</h2>
+<p>Raw names hide duplicates behind formatting: "The Summit Analytics, LLC" and "SUMMIT ANALYTICS INC" are obviously the same company to a person and completely different strings to a database.</p>
+<p>So first, clean the names and the domains. Lowercase everything, remove legal suffixes like Inc, LLC, and Corp, strip punctuation, and take the protocol and <code>www.</code> off websites.</p>
+<pre><code class="language-sql">-- normalize names and domains so the same company looks the same
+create or replace view acct as
+select account_id, name, website, true_company,
+       trim(regexp_replace(
+           regexp_replace(lower(name), '\b(the|inc|llc|ltd|corp|corporation|co)\b|[^a-z0-9 ]', ' ', 'g'),
+           '\s+', ' ', 'g')) as name_norm,
+       nullif(regexp_replace(lower(website), '^(https?://)?(www\.|mail\.)?', ''), '') as domain
+from accounts;</code></pre>
+<h2>Find candidate pairs</h2>
+<p>Then compare accounts in pairs. Two signals do most of the work: the same website domain, and a very similar name. For name similarity, Jaro-Winkler is a good default. It scores two strings from 0 to 1, handles typos and transposed letters well, and gives extra weight to matching beginnings, which suits company names. DuckDB, Snowflake, and most warehouses have it built in.</p>
+<pre><code class="language-sql">-- candidate pairs: same domain, or very similar names once spaces are removed
+create or replace view pairs as
+select a.account_id as id_a, b.account_id as id_b, a.name as name_a, b.name as name_b,
+       a.domain = b.domain as same_domain,
+       jaro_winkler_similarity(replace(a.name_norm, ' ', ''), replace(b.name_norm, ' ', '')) as name_sim,
+       a.true_company = b.true_company as truly_same
+from acct a
+join acct b on a.account_id &lt; b.account_id
+where a.domain = b.domain
+   or jaro_winkler_similarity(replace(a.name_norm, ' ', ''), replace(b.name_norm, ' ', '')) &gt;= 0.90;</code></pre>
+<p>On a big table, comparing every pair is slow. In practice, add a blocking condition, such as only comparing accounts whose names share the first three letters or that sit in the same country. It cuts the work by orders of magnitude.</p>
+<h2>Test the rules</h2>
+<p>This is the step most dedupe projects skip, and it's the one that matters. Every matching rule makes two kinds of mistakes: it flags pairs that aren't really duplicates, and it misses pairs that are. You can't see either kind without an answer key.</p>
+<p>To build one, take a few hundred flagged pairs and a few hundred random pairs and have someone label them by hand. It takes an afternoon. For this article, I simulated 1,566 accounts with planted duplicates: typos, missing spaces, legal suffixes, "The" in front, trading names, and a few small accounts entered with a personal email domain as the website.</p>
+<pre><code class="language-sql">-- how good is each rule? precision = share of flagged pairs that really are duplicates,
+-- recall = share of all real duplicate pairs the rule finds
+with free(domain) as (values ('gmail.com'), ('outlook.com'), ('yahoo.com'), ('hotmail.com')),
+p as (
+    select pairs.*, d.domain is not null as free_domain
+    from pairs
+    left join acct a on a.account_id = pairs.id_a
+    left join free d on d.domain = a.domain
+),
+total as (
+    select count(*) as n
+    from acct a join acct b on a.account_id &lt; b.account_id and a.true_company = b.true_company
+)
+select rule, count(*) as flagged, sum(truly_same::int) as real_duplicates,
+       round(avg(truly_same::int), 2) as precision,
+       round(sum(truly_same::int) / any_value(total.n), 2) as recall
+from (
+    select 'a: same domain' as rule, * from p where same_domain
+    union all select 'b: same domain, not a free email domain', * from p where same_domain and not free_domain
+    union all select 'c: name similarity &gt;= 0.97', * from p where name_sim &gt;= 0.97
+    union all select 'd: name similarity 0.90-0.97', * from p where name_sim &gt;= 0.90 and name_sim &lt; 0.97
+    union all select 'e: b or c', * from p where (same_domain and not free_domain) or name_sim &gt;= 0.97
+), total
+group by rule
+order by rule;</code></pre>
+<pre><code>                                   rule  flagged  real_duplicates  precision  recall
+                         a: same domain     3018            242.0       0.08    0.78
+b: same domain, not a free email domain      242            242.0       1.00    0.78
+             c: name similarity &gt;= 0.97      262            259.0       0.99    0.83
+           d: name similarity 0.90-0.97     2432              6.0       0.00    0.02
+                              e: b or c      308            305.0       0.99    0.98</code></pre>
+<p><strong>Same domain looks like a sure thing, and it's the worst rule in the table.</strong> Only 8% of its matches are real. A few dozen accounts have gmail.com or outlook.com as their website, and every pair of them matches. Exclude free email domains and precision goes to 100%.</p>
+<p><strong>Name similarity has a cliff.</strong> Above 0.97, nearly every match is real. Between 0.90 and 0.97, almost none are. "Atlas Copper Foods" and "Atlas Copper Labs" score 0.91 because they share a long prefix. In real data the cliff will be less sharp, but it will exist, and the only way to find it is to label pairs around it.</p>
+<p><strong>Neither rule finds everything alone.</strong> Domain misses duplicates with a blank or odd website. Name similarity misses trading names that look nothing like the legal name. Combined, they find 98% of the duplicates with 99% precision. Real data will be messier than a simulation, so expect lower numbers, but expect the same pattern.</p>
+<h2>Merging is the hard part</h2>
+<p>Finding duplicates is the easy half. Merging them changes records that people, reports, and integrations depend on.</p>
+<p><strong>Pick a survivor by rule.</strong> Usually the record with the most activity, the open opportunities, or the billing account link. Write the rule down so merges are consistent.</p>
+<p><strong>Merge in batches, starting with the most certain.</strong> High-confidence pairs can be merged automatically. Borderline pairs go to a person, ideally the account owner.</p>
+<p><strong>Keep a merge log.</strong> Store which record was merged into which, and when. Reports that used the old IDs, and integrations that stored them, will need the mapping.</p>
+<p><strong>Check what's downstream.</strong> Billing systems, support tools, and marketing platforms may each hold a link to the losing record. Merging in the CRM without updating them creates a new kind of mess.</p>
+<h2>Stop making new ones</h2>
+<p>Cleanup without prevention is a recurring project. Turn on duplicate checks when accounts are created, at least on normalized domain and name. Make integrations search before they create. Run the matching query every month and look at how many new pairs it finds. If the number keeps growing, the problem is upstream, and that's where to fix it.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about CRM data, revenue systems, and keeping both clean at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
