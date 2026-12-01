@@ -1,0 +1,67 @@
+<p>Most lead routing discussions are about who should get a lead: which territory, which rep, which round-robin rule. Far fewer are about how long the lead waits before anyone gets to it. That's odd, because for inbound leads, waiting is often what decides whether the lead turns into anything.</p>
+<p>Waiting time follows rules, and they've been understood for over a hundred years. In 1909, a Danish engineer named Agner Erlang worked out how long callers would wait for a telephone operator, given how many calls came in and how many operators were on duty. His formulas still run call centers today. They apply just as well to a team of sales development reps working an inbound queue, and they explain two things that surprise almost every sales leader.</p>
+<h2>The model</h2>
+<p>Leads arrive at random through the day. Each takes a rep some time to handle: look up the company, make the first call, log it. Say 20 minutes on average. If all reps are busy when a lead arrives, it waits.</p>
+<p>Erlang's formula, usually called Erlang C, gives the chance a lead has to wait and the average wait, from three numbers: leads per hour, minutes per lead, and the number of reps.</p>
+<pre><code class="language-python">"""Lead response as a queue: Erlang C for average wait, by utilization, and pooled vs split queues."""
+import math
+
+
+def erlang_c(arrivals_per_hour, minutes_per_lead, reps):
+    """Probability a lead waits, and the average wait in minutes, for an M/M/c queue."""
+    a = arrivals_per_hour * minutes_per_lead / 60          # offered load in reps' worth of work
+    if a &gt;= reps:
+        return 1.0, math.inf
+    top = a ** reps / math.factorial(reps) * reps / (reps - a)
+    bottom = sum(a ** k / math.factorial(k) for k in range(reps)) + top
+    p_wait = top / bottom
+    avg_wait = p_wait * minutes_per_lead / (reps - a)
+    return p_wait, avg_wait
+
+
+MINUTES = 20   # research the lead, call, log it
+REPS = 4
+print("reps busy   leads/hour   chance a lead waits   average wait (min)")
+for util in (0.50, 0.70, 0.80, 0.85, 0.90, 0.95):
+    lam = util * REPS * 60 / MINUTES
+    p, w = erlang_c(lam, MINUTES, REPS)
+    print(f"   {util:4.0%}        {lam:5.1f}              {p:5.0%}              {w:6.1f}")
+
+print("\nsame 4 reps, 10 leads an hour in total")
+p, w = erlang_c(10, MINUTES, 4)
+print(f"one shared queue:            average wait {w:5.1f} min")
+p, w = erlang_c(5, MINUTES, 2)
+print(f"two territories of 2 reps:   average wait {w:5.1f} min")
+p, w = erlang_c(2.5, MINUTES, 1)
+print(f"four territories of 1 rep:   average wait {w:5.1f} min")</code></pre>
+<h2>Surprise one: waiting explodes near full capacity</h2>
+<p>Four reps, 20 minutes per lead. Here's what happens as more leads come in and the reps get busier:</p>
+<pre><code>reps busy   leads/hour   chance a lead waits   average wait (min)
+    50%          6.0                17%                 1.7
+    70%          8.4                43%                 7.1
+    80%          9.6                60%                14.9
+    85%         10.2                69%                23.0
+    90%         10.8                79%                39.4
+    95%         11.4                89%                89.1</code></pre>
+<p>At 50% busy, leads barely wait. At 80%, the average wait is 15 minutes. At 90%, it's 39 minutes. At 95%, it's an hour and a half, from only about 19% more leads than at 80%.</p>
+<p>This is the shape of every queue with random arrivals. Waiting doesn't grow in a straight line with workload. It curves upward slowly and then shoots up as the team approaches full capacity. The reason is that random arrivals bunch up. When the team is mostly idle, a bunch gets absorbed quickly. When it's nearly full, each bunch creates a backlog that the team never has spare time to clear.</p>
+<p>The practical consequence: a manager who sees reps 80% busy and thinks there's 20% spare capacity is right about the reps and wrong about the leads. Adding 10% more lead volume, from a successful campaign for example, will more than double the wait.</p>
+<h2>Surprise two: splitting the queue makes it much worse</h2>
+<p>Same four reps, same ten leads an hour. The only difference is how the queue is organized:</p>
+<pre><code>same 4 reps, 10 leads an hour in total
+one shared queue:            average wait  19.7 min
+two territories of 2 reps:   average wait  45.5 min
+four territories of 1 rep:   average wait 100.0 min</code></pre>
+<p>With one shared queue, the average lead waits 20 minutes. Split the reps into four territories, each rep with their own leads, and the average wait goes to 100 minutes. Same people, same work, five times the wait.</p>
+<p>In a split queue, one rep can be buried while the rep next to them is idle, and the leads can't move. A shared queue uses whoever is free. Queueing theory calls this the pooling effect, and it's why banks moved from a line per teller to a single line.</p>
+<p>Territories exist for good reasons, like account knowledge, language, and time zones. But they have a cost in waiting time that's rarely counted. If inbound speed matters, consider routing the first touch from a shared queue and handing the lead to the territory owner after.</p>
+<h2>What this means for routing</h2>
+<p><strong>Measure utilization, and plan for peaks.</strong> Average load hides the hours when everyone's busy. Leads often cluster after a webinar, an email send, or a time zone's lunch hour. Look at load by hour, not by day.</p>
+<p><strong>Keep target utilization around 70 to 80%.</strong> That feels wasteful. It isn't. The spare time is what keeps response fast, and the formula shows how quickly it disappears above that.</p>
+<p><strong>Pool where you can.</strong> One queue with overflow beats many small queues. If each territory must keep its own leads, let leads spill to the shared pool after a set time, say 10 minutes.</p>
+<p><strong>Shorten the work, not just the queue.</strong> Cutting handling time from 20 minutes to 15 lowers utilization by a quarter at the same volume, which near the top of the curve changes everything: at 10.8 leads an hour, the same formula takes the average wait from 39 minutes to under 5. Pre-filling research, enrichment, and call scripts all count.</p>
+<p><strong>Tell marketing before a big campaign.</strong> A campaign that doubles inbound for a day will push the team far past the cliff unless someone plans for it.</p>
+<h2>Where the model is simplified</h2>
+<p>Erlang C assumes leads arrive at random and handling times vary in a particular way. It also assumes leads wait patiently forever. Real leads don't: some give up, which actually shortens measured waits while losing those leads. The model is a guide to the shape, not an exact prediction. To check it, compare its predictions with your own lead timestamps for a few weeks.</p>
+<p>The shape, though, is reliable. Waiting time rises sharply as a team gets busy, and it rises faster when the queue is split. Plan routing with both in mind.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales operations and the operations research behind it at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
