@@ -1,0 +1,56 @@
+<p>Few things in revenue operations are as cheap to improve as lead response time. You don't need a new tool, a new hire, or a new process to get started. You need to measure it properly, show it to the people who respond to leads, and fix the two or three things that slow them down.</p>
+<p>The catch is "measure it properly." Lead response time is one of the easiest metrics to get wrong, and the wrong version either looks great or looks terrible, depending on which mistake you make. Here are the two big ones, with a simulation and the SQL to avoid them.</p>
+<h2>The setup</h2>
+<p>I simulated six weeks of inbound leads, 3,000 of them. Most arrive during the working day, but a good share come in during evenings and weekends, as they do for most B2B companies. Every lead gets an automatic email within a minute. A rep makes the first real contact some time later, working 9 to 5 on weekdays.</p>
+<p>The question is simple: how fast do we respond?</p>
+<h2>Three answers to one question</h2>
+<pre><code class="language-sql">select 'auto-email counted as first touch' as measure,
+       round(median(epoch(auto_email_at - arrived_at) / 60)) as median_min,
+       round(avg(epoch(auto_email_at - arrived_at) / 60)) as mean_min
+from leads
+union all
+select 'clock time to human touch', round(median(clock_minutes)), round(avg(clock_minutes)) from response
+union all
+select 'business time to human touch', round(median(business_minutes)), round(avg(business_minutes)) from response;</code></pre>
+<pre><code>                          measure  median_min  mean_min
+auto-email counted as first touch         1.0       1.0
+        clock time to human touch        43.0     468.0
+     business time to human touch        24.0      36.0</code></pre>
+<p>Same leads, same reps, same behavior. One minute, 43 minutes, or 24 minutes, depending on how you measure.</p>
+<p><strong>Mistake one: counting the auto-email.</strong> If the CRM records the automatic email as the first activity, response time is one minute and everyone looks great. But nobody talked to the lead. Count the first touch by a human: a call, a personal email, a meeting booked by a rep. Most CRMs let you filter activities by whether a person created them. If yours doesn't, filter by activity type.</p>
+<p><strong>Mistake two: counting the clock.</strong> A lead that arrives at 6 p.m. on a Friday and gets a call at 9:15 on Monday has waited almost 64 hours on the clock. But if the team works weekdays from 9 to 5, it was handled in 15 minutes of working time. The mean on the clock is 468 minutes, nearly eight hours, almost entirely because of evening and weekend leads. It makes the team look slow when the team isn't the problem.</p>
+<p>Both numbers are true. They answer different questions. Clock time is what the lead experiences. Business time is how fast the team works when it's working. You need both, but you need to know which is which.</p>
+<h2>Business minutes in SQL</h2>
+<p>Calculating business time is a little fiddly, because a wait can span nights and weekends. One approach: for each day between arrival and first touch, take the overlap between the wait and that day's working hours, and add them up.</p>
+<pre><code class="language-sql">-- business minutes between two timestamps: overlap with 9:00 to 17:00 on each weekday in between
+create or replace macro business_minutes(t0, t1) as (
+    select coalesce(sum(greatest(0, epoch(least(t1, d + interval 17 hour)) - epoch(greatest(t0, d + interval 9 hour))) / 60), 0)
+    from (select unnest(generate_series(date_trunc('day', t0), date_trunc('day', t1), interval 1 day)) as d)
+    where dayofweek(d) between 1 and 5
+);
+
+create or replace view response as
+select *,
+       epoch(first_human_touch_at - arrived_at) / 60 as clock_minutes,
+       business_minutes(arrived_at, first_human_touch_at) as business_minutes,
+       case when dayofweek(arrived_at) in (0, 6) then 'weekend'
+            when hour(arrived_at) between 9 and 16 then 'business hours'
+            else 'weekday evening/night' end as arrived
+from leads;</code></pre>
+<p>Swap in your own working hours and add a holiday table if you need one. If your team covers several time zones, convert each timestamp to the responding rep's local time first.</p>
+<h2>Split by when leads arrive</h2>
+<pre><code>              arrived  leads  median_clock_min  median_business_min  within_30_business_min
+       business hours   2088              25.0                 24.0                    0.60
+weekday evening/night   574             490.0                 23.0                    0.61
+              weekend    338            1998.0                 24.0                    0.59</code></pre>
+<p>During business hours, the team takes about 24 minutes, whenever the lead arrives. That's the team's speed. And about 60% of leads get a human within 30 business minutes, from any arrival window.</p>
+<p>The clock-time column shows the other half of the story. A weekend lead waits a median of about 33 hours. That's not a team speed problem. It's a coverage decision. Whether it matters depends on how many leads arrive on weekends and how much those leads are worth. Here, nearly a third of leads arrive outside working hours. That's a lot of leads to leave waiting until morning.</p>
+<h2>What to fix first</h2>
+<p><strong>Report business time to the team, clock time to leadership.</strong> The team can only control how fast they work during working hours. Leadership controls coverage. Each group needs the number it can act on.</p>
+<p><strong>Use the median and a threshold, not the mean.</strong> One lead that sat for a week will drag the mean around. "Median 24 minutes, 60% within 30" is stable and easy to track.</p>
+<p><strong>Look at the slowest leads.</strong> Pull the leads that took longest in business time and read what happened. You'll usually find a few patterns: leads routed to someone on vacation, leads stuck in an assignment queue, leads from a form that doesn't trigger a notification. Each is a quick fix.</p>
+<p><strong>Decide on after-hours coverage on purpose.</strong> If evening and weekend leads are valuable, an on-call rotation, a team in another time zone, or a booking link in the auto-email can close most of the gap. If they aren't, accept the wait and say so.</p>
+<p><strong>Make it visible.</strong> Put response time on the screen the reps already look at. Teams that can see the number tend to improve it without being told to.</p>
+<h2>Why it's cheap</h2>
+<p>Most revenue improvements need more pipeline, a better product, or more people. Response time mostly needs attention. The leads are already there, and somebody is already going to respond to them. Measuring the delay honestly is usually enough to start shrinking it.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales operations and measuring it honestly at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
