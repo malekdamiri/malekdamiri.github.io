@@ -1,0 +1,83 @@
+<p>Round-robin is the default way to share inbound leads. Lead one goes to Ana, lead two to Ben, and so on around the team. It's simple, easy to explain, and it feels fair: everyone gets the same number of leads.</p>
+<p>But reps aren't paid on lead counts. They're paid on what the leads turn into. And leads differ enormously in what they're worth. One inbound lead from a large company with a real project can be worth more than fifty small ones. Hand out leads in turn, and the value each rep receives in a quarter depends a lot on luck.</p>
+<h2>How much luck?</h2>
+<p>I simulated a quarter of 600 inbound leads, each with an expected value: the likely deal size times the chance it converts. Values follow a long tail, as they do in real pipelines. A few leads are worth far more than the rest.</p>
+<p>Six reps share them. Five are fully ramped. The sixth, Fay, is new and has about half the capacity of the others.</p>
+<pre><code class="language-python">"""Round-robin vs a capacity- and value-weighted rule, over many simulated quarters."""
+import random
+import statistics
+
+REPS = {"Ana": 1.0, "Ben": 1.0, "Cara": 1.0, "Dev": 1.0, "Eli": 1.0, "Fay (ramping)": 0.5}
+
+
+def quarter(seed):
+    random.seed(seed)
+    # expected value of each lead = deal size if won x chance it converts; a few are worth far more
+    return [random.lognormvariate(9.5, 1.2) * random.choice([0.05, 0.1, 0.2]) for _ in range(600)]
+
+
+def round_robin(leads):
+    names, got = list(REPS), {r: 0.0 for r in REPS}
+    for i, v in enumerate(leads):
+        got[names[i % len(names)]] += v
+    return got
+
+
+def weighted(leads):
+    """Give each lead to the rep with the least expected value so far per unit of capacity."""
+    got = {r: 0.0 for r in REPS}
+    for v in leads:
+        rep = min(REPS, key=lambda r: (got[r] + v) / REPS[r])
+        got[rep] += v
+    return got
+
+
+def spread(got):
+    """Expected value per unit of capacity: how far apart are the most and least favored reps?"""
+    per_cap = [got[r] / REPS[r] for r in REPS]
+    return max(per_cap) / min(per_cap)
+
+
+for name, rule in (("round-robin", round_robin), ("weighted", weighted)):
+    spreads = [spread(rule(quarter(s))) for s in range(500)]
+    got = rule(quarter(0))
+    total = sum(got.values())
+    shares = "  ".join(f"{r.split()[0]} {got[r] / total:4.0%}" for r in REPS)
+    print(f"{name:12s} one quarter: {shares}")
+    print(f"{'':12s} best-off rep gets {statistics.median(spreads):.2f}x the worst-off, per unit of capacity "
+          f"(median of 500 quarters; worst quarter {max(spreads):.2f}x)\n")
+
+# luck alone: round-robin among the five full-time reps only, ignoring Fay
+full = [r for r in REPS if REPS[r] == 1.0]
+luck = []
+for s in range(500):
+    got = round_robin(quarter(s))
+    luck.append(max(got[r] for r in full) / min(got[r] for r in full))
+print(f"round-robin, full-time reps only: best-off gets {statistics.median(luck):.2f}x the worst-off (median quarter)")</code></pre>
+<pre><code>round-robin  one quarter: Ana  17%  Ben  15%  Cara  13%  Dev  14%  Eli  20%  Fay  21%
+             best-off rep gets 2.51x the worst-off, per unit of capacity (median of 500 quarters; worst quarter 4.66x)
+
+weighted     one quarter: Ana  19%  Ben  18%  Cara  18%  Dev  18%  Eli  18%  Fay   9%
+             best-off rep gets 1.05x the worst-off, per unit of capacity (median of 500 quarters; worst quarter 1.91x)
+
+round-robin, full-time reps only: best-off gets 1.56x the worst-off (median quarter)</code></pre>
+<p>Two separate problems show up.</p>
+<p><strong>Luck.</strong> Look only at the five full-time reps under round-robin. In a typical quarter, the luckiest gets 1.56 times the expected value of the unluckiest, from the same number of leads. That's not a small difference. It's the gap between a rep making quota and one missing it, with nothing to do with how well either of them sells.</p>
+<p><strong>Capacity.</strong> Round-robin gives Fay one-sixth of the leads, the same as everyone else, even though she can handle half as much. In this quarter she got 21% of the value. She'll either let leads go cold or work them badly, and the experienced reps are short of work they could close. Measured per unit of capacity, the best-off rep typically gets 2.5 times what the worst-off gets.</p>
+<h2>A fairer rule</h2>
+<p>The fix is a small change to the routing logic. When a lead arrives, give it to the rep with the least expected value so far, relative to their capacity. Fay's capacity is 0.5, so she reaches her share at half the value of the others.</p>
+<p>The result: in a typical quarter, the best-off rep gets 1.05 times what the worst-off gets per unit of capacity. Fay gets 9% of the value, about right for half capacity. Even in the worst of 500 simulated quarters, the gap is 1.9x, better than round-robin's typical quarter.</p>
+<p>The rule is greedy: it balances as it goes, without needing to know what leads are coming. That matters, because routing has to decide the moment a lead arrives.</p>
+<h2>What you need to make it work</h2>
+<p><strong>An expected value for each lead.</strong> This is the hard part, and it doesn't have to be precise. A rough score from company size and lead source is enough, as long as it's better than treating every lead as equal. Most teams already have something: a lead score, a segment, an employee count band. Start there, and check it against what leads actually turned into.</p>
+<p><strong>A capacity number for each rep.</strong> Full-time ramped reps are 1. Ramping reps get their ramp percentage. Someone on leave for two weeks of the quarter gets their share of the time they're working. Update it as things change.</p>
+<p><strong>A running tally.</strong> The routing tool needs to know how much expected value each rep has received this period. Most routing tools can store a counter per rep, or call a small function that does.</p>
+<p><strong>Guardrails.</strong> Keep territory and language rules, and apply the balancing within each eligible group. If a lead can only go to two reps, balance between those two.</p>
+<h2>Objections you'll hear</h2>
+<p><strong>"It's too complicated to explain."</strong> It's one sentence: each lead goes to the rep with the least expected pipeline so far, adjusted for capacity. That's easier to defend in a comp dispute than "it was your turn."</p>
+<p><strong>"The lead scores are wrong."</strong> Probably. But round-robin uses an implicit score where every lead is worth the same, which is certainly wrong. A rough score is better than that, and you can improve it over time.</p>
+<p><strong>"Reps will game it."</strong> Reps can't change the scores of incoming leads. They can try to argue about their capacity number, which is a conversation managers should be having anyway.</p>
+<p><strong>"Speed matters more than fairness."</strong> Agreed. If the rep with the lowest tally is busy, route to the next one. Balance over the quarter; don't make leads wait for a specific person.</p>
+<h2>The point</h2>
+<p>Round-robin is fair about counts and unfair about value. When lead values vary a lot, and they nearly always do, equal counts produce unequal opportunity, and the difference is pure luck. A routing rule that balances expected value against capacity is only slightly more complex, and it's much harder to argue with.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about routing, territories, and sales operations at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
