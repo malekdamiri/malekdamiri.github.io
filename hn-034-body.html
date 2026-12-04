@@ -1,0 +1,80 @@
+<p>Territory planning season is when revenue operations finds out how much politics a spreadsheet can hold. Every rep wants the accounts they already know. Every manager wants their best people in the richest patches. The quickest compromise is usually to draw lines on a map, give everyone a similar number of states or accounts, and adjust the edges until the complaints stop.</p>
+<p>The trouble is that equal-looking territories are rarely equal. Account counts don't measure how much a territory can sell, and states differ enormously in both. A territory plan built on counts quietly hands some reps a much easier year than others, and then the comp plan treats them all the same.</p>
+<p>Here's a simple way to see how unbalanced a plan is, and a basic algorithm that balances it, using nothing more than a list of accounts.</p>
+<h2>Two numbers per territory</h2>
+<p>A fair territory balances two things.</p>
+<p><strong>Potential:</strong> how much revenue the accounts could produce. You need some estimate per account, from company size, industry, current spend, or a scoring model. It doesn't have to be accurate for each account. It has to be fair across territories.</p>
+<p><strong>Workload:</strong> how much effort the territory takes. The simplest proxy is the number of accounts. Better proxies weight accounts by their tier or by travel, but the count is a reasonable start.</p>
+<p>Potential decides how much a rep can earn. Workload decides whether they can cover it. A territory with lots of potential and few accounts is a dream. One with little potential and many accounts is a grind.</p>
+<h2>How unbalanced is a typical split?</h2>
+<p>I simulated accounts in all 50 US states, with big states holding many more accounts and much more potential, as they do in reality. Then I assigned whole states to six reps two ways.</p>
+<pre><code class="language-python">"""Assign whole states to 6 reps. Compare an equal-count split with a greedy split that balances potential and workload."""
+import random
+
+random.seed(34)
+STATES = ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ "
+          "NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split()
+BIG = {"CA": 9, "TX": 7, "NY": 6, "FL": 5, "IL": 4, "PA": 3, "OH": 3, "GA": 3, "NC": 3, "MA": 3, "WA": 3, "NJ": 3}
+units = []
+for s in STATES:
+    accounts = int(BIG.get(s, 1) * random.uniform(40, 70))
+    potential = sum(random.lognormvariate(10, 1.0) for _ in range(accounts))   # addressable revenue
+    units.append((s, accounts, potential))
+REPS = 6
+tot_p = sum(u[2] for u in units)
+tot_a = sum(u[1] for u in units)
+
+
+def report(name, terr):
+    print(name)
+    for i, t in enumerate(terr):
+        p = sum(u[2] for u in t) / tot_p * REPS
+        a = sum(u[1] for u in t) / tot_a * REPS
+        print(f"  rep {i + 1}: {len(t):2d} states  potential {p:4.2f}x fair share  accounts {a:4.2f}x")
+    ps = [sum(u[2] for u in t) for t in terr]
+    print(f"  richest territory has {max(ps) / min(ps):.2f}x the potential of the poorest\n")
+
+
+# 1. equal number of states each, in alphabetical order (a stand-in for "draw lines on a map")
+by_count = [units[i::REPS] for i in range(REPS)]
+report("equal state count", by_count)
+
+# 2. greedy: biggest states first, each to the rep with the lowest combined load so far.
+#    load blends potential (what they can sell) and accounts (how much work it takes), 50/50.
+terr, load = [[] for _ in range(REPS)], [0.0] * REPS
+for u in sorted(units, key=lambda u: -(u[2] / tot_p + u[1] / tot_a)):
+    i = load.index(min(load))
+    terr[i].append(u)
+    load[i] += 0.5 * u[2] / tot_p + 0.5 * u[1] / tot_a
+report("greedy balance", terr)</code></pre>
+<p>The first way gives each rep the same number of states, a stand-in for drawing lines on a map:</p>
+<pre><code>equal state count
+  rep 1:  9 states  potential 1.31x fair share  accounts 1.27x
+  rep 2:  9 states  potential 1.12x fair share  accounts 1.13x
+  rep 3:  8 states  potential 1.07x fair share  accounts 1.12x
+  rep 4:  8 states  potential 0.69x fair share  accounts 0.66x
+  rep 5:  8 states  potential 1.18x fair share  accounts 1.16x
+  rep 6:  8 states  potential 0.63x fair share  accounts 0.65x
+  richest territory has 2.09x the potential of the poorest</code></pre>
+<p>Everyone has eight or nine states. Rep 1 has more than twice the potential of rep 6. If they have the same quota, one of them is being set up to fail.</p>
+<h2>A greedy algorithm that balances it</h2>
+<p>The second way is a classic scheduling trick. Sort the states from largest to smallest by combined potential and workload. Then go down the list, giving each state to whichever rep currently has the lowest load. Big pieces go first, while there's room to balance them. Small pieces at the end fill the gaps.</p>
+<pre><code>greedy balance
+  rep 1:  7 states  potential 1.01x fair share  accounts 0.98x
+  rep 2:  8 states  potential 1.02x fair share  accounts 0.99x
+  rep 3:  8 states  potential 0.98x fair share  accounts 1.01x
+  rep 4:  9 states  potential 0.99x fair share  accounts 1.02x
+  rep 5:  9 states  potential 1.01x fair share  accounts 0.99x
+  rep 6:  9 states  potential 0.99x fair share  accounts 1.01x
+  richest territory has 1.04x the potential of the poorest</code></pre>
+<p>Every territory is within a few percent of a fair share on both potential and workload. It took a dozen lines of code.</p>
+<h2>What the algorithm doesn't know</h2>
+<p>The greedy result is a starting point, not a plan. It ignores several things a real territory plan has to respect.</p>
+<p><strong>Geography.</strong> The greedy split can give one rep Texas and Maine. For field sales, that's unworkable. For inside sales, it may not matter at all. If it matters, assign regions instead of states, or add a rule that only lets a state go to reps with a neighboring state.</p>
+<p><strong>Relationships.</strong> Moving an account away from a rep who's been working it for a year costs momentum and sometimes the deal. Lock existing customers and late-stage opportunities to their current owner first, then balance what's left.</p>
+<p><strong>Rep differences.</strong> A senior rep might carry 1.3 times the load of a new one. Give each rep a capacity weight and balance load relative to capacity.</p>
+<p><strong>Bad potential estimates.</strong> The balance is only as good as the potential number. Check it against last year's actual bookings by territory. If high-potential territories didn't book more, the estimate needs work before you rely on it.</p>
+<h2>Using it to end arguments</h2>
+<p>The real value of a balanced plan isn't the algorithm. It's that every territory now has two numbers next to it, potential and workload, measured the same way for everyone. When a rep says their territory is worse than a colleague's, the conversation can start from those numbers instead of from who argues hardest.</p>
+<p>Publish the method, publish the numbers, and make adjustments in the open. Reps may still disagree with the potential estimates, but they can't argue that the process played favorites. And when quotas are set, they can follow potential instead of history, which is what makes a comp plan fair.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about territories, quotas, and the operations behind sales planning at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
