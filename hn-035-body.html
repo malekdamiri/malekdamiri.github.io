@@ -1,0 +1,96 @@
+<p>Quota setting usually happens in two rooms that don't talk to each other. In one, finance and the leadership team agree on next year's bookings target and divide it among the sales team. In the other, sales managers look at their reps, their territories, and last year's results, and work out what's realistic. Then the two numbers meet, they don't match, and the gap is closed by whoever has more authority, usually by raising quotas until they add up.</p>
+<p>The better approach is to put both views in the same table, rep by rep, before anyone negotiates. It takes three inputs most companies already have, and it makes the gap visible early, when there's still time to do something about it besides hoping.</p>
+<h2>The inputs</h2>
+<p>One row per rep: how many months they'll be ramped next year, what they booked last year, and their territory's share of total potential.</p>
+<pre><code>rep,months_ramped_next_year,last_year_bookings,territory_potential_share
+Ana,12,1150000,0.12
+Ben,12,980000,0.11
+Cara,12,1320000,0.13
+Dev,12,760000,0.09
+Eli,12,1040000,0.11
+Fay,9,0,0.10
+Gus,12,890000,0.10
+Hal,6,0,0.08
+Ida,12,1210000,0.10
+Jo,12,700000,0.06</code></pre>
+<p>Fay and Hal are new. Fay will be productive for nine months of the year, Hal for six. The company target is $10 million.</p>
+<h2>Bottom-up: can this team book the target?</h2>
+<p>Start with what a ramped rep realistically books in a year. I use the median of last year's ramped reps, not the average, so one great year doesn't set the bar for everyone. Multiply by each rep's ramped months.</p>
+<pre><code class="language-sql">with productivity as (select median(last_year_bookings) as y from reps where last_year_bookings &gt; 0)
+select round(sum(y * months_ramped_next_year / 12), -3) as team_capacity,
+       10000000 as company_target,
+       round(sum(y * months_ramped_next_year / 12) / 10000000, 2) as capacity_vs_target
+from reps, productivity;</code></pre>
+<pre><code> team_capacity  company_target  capacity_vs_target
+     9343000.0        10000000                0.93</code></pre>
+<p>At last year's productivity, this team can book about $9.3 million. The target is $10 million. The team is 7% short before a single quota has been set.</p>
+<p>That's the most important number in the planning process, and it often isn't calculated until the year is half over. A 7% gap has a few possible answers: hire earlier, improve productivity, add pipeline, or lower the target. Spreading it across quotas isn't one of them, because it doesn't change what the team can book.</p>
+<h2>Top-down: split the target by potential</h2>
+<p>Now the other direction. Take the company target, add over-assignment (more on that below), and divide it by each territory's share of potential. Then compare each quota with that rep's capacity.</p>
+<pre><code class="language-sql">-- bottom-up: what each rep can realistically book next year, from what ramped reps booked last year
+with productivity as (
+    select median(last_year_bookings) as ramped_rep_year
+    from reps
+    where last_year_bookings &gt; 0
+),
+bottom_up as (
+    select r.*,
+           p.ramped_rep_year * r.months_ramped_next_year / 12 as capacity
+    from reps r, productivity p
+)
+select rep,
+       round(capacity, -3) as capacity,
+       -- top-down: split the company target (with over-assignment) by territory potential
+       round(10000000 * 1.15 * territory_potential_share, -3) as quota_by_potential,
+       round(10000000 * 1.15 * territory_potential_share / capacity, 2) as quota_vs_capacity
+from bottom_up
+order by quota_vs_capacity desc;</code></pre>
+<pre><code> rep  capacity  quota_by_potential  quota_vs_capacity
+ Hal  505000.0            920000.0               1.82
+ Fay  758000.0           1150000.0               1.52
+Cara 1010000.0           1495000.0               1.48
+ Ana 1010000.0           1380000.0               1.37
+ Ben 1010000.0           1265000.0               1.25
+ Eli 1010000.0           1265000.0               1.25
+ Gus 1010000.0           1150000.0               1.14
+ Ida 1010000.0           1150000.0               1.14
+ Dev 1010000.0           1035000.0               1.02
+  Jo 1010000.0            690000.0               0.68</code></pre>
+<p>The last column is the one to argue about. Hal, who'll only be ramped for half the year, would get a quota 1.82 times what a ramped rep could book in that time. Fay is at 1.52. Both are set up to miss. Jo, in a small territory, gets a quota well below what an average rep books. That's either a territory problem or a sign Jo should take on more accounts.</p>
+<p>Neither view alone gets this right. Top-down ignores ramp. Bottom-up ignores the fact that territories differ. Putting them side by side shows exactly where they disagree.</p>
+<h2>How much over-assignment?</h2>
+<p>Most companies set quotas that add up to more than the company target, often 10 to 20% more, because not every rep will hit their number. But how much is enough? Simulate it.</p>
+<pre><code class="language-python">"""How much should quotas add up to? Simulate rep attainment and find the chance the team hits the target."""
+import random
+
+random.seed(35)
+REPS, TARGET = 10, 10_000_000
+
+
+def p_hit(over_assignment, trials=20_000):
+    hits = 0
+    for _ in range(trials):
+        quota = TARGET * over_assignment / REPS
+        # attainment varies a lot by rep and by year: median around 85%, wide spread
+        booked = sum(quota * max(0.0, random.gauss(0.85, 0.30)) for _ in range(REPS))
+        booked *= random.gauss(1.0, 0.08)    # a good or bad year for everyone at once
+        hits += booked &gt;= TARGET
+    return hits / trials
+
+
+print("quotas add up to   chance the company hits its target")
+for oa in (1.00, 1.10, 1.15, 1.20, 1.30):
+    print(f"   {oa:4.0%} of target          {p_hit(oa):4.0%}")</code></pre>
+<pre><code>quotas add up to   chance the company hits its target
+   100% of target           10%
+   110% of target           30%
+   115% of target           42%
+   120% of target           54%
+   130% of target           75%</code></pre>
+<p>This assumes reps attain a median of 85% of quota with a wide spread, plus a shared good or bad year, roughly what attainment data often looks like. Under those assumptions, quotas that add up to 115% of the target give the company only a 42% chance of hitting it.</p>
+<p>Over-assignment can't solve a capacity gap. It just moves the risk onto reps, who miss quota at higher rates, which drives attrition, which shrinks capacity further. If the team's capacity is short of the target, more over-assignment makes next year worse.</p>
+<p>Use your own attainment history for the simulation. The point is to choose over-assignment knowing what it buys.</p>
+<h2>The order I'd follow</h2>
+<ol><li>Calculate bottom-up capacity first. If it's short of the target, raise it with leadership before quotas are set.</li><li>Split the target by territory potential, not by last year's bookings, so territories that were under-served aren't punished.</li><li>Prorate for ramp. A rep ramped for six months gets six months of quota.</li><li>Check every quota against capacity, and fix any that are far above or below 1.</li><li>Set over-assignment from simulated attainment, not from habit.</li></ol>
+<p>None of this requires special software. It requires one table that both finance and sales leadership look at together, early.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales planning, quotas, and capacity at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
