@@ -1,0 +1,87 @@
+<p>"Can the team we have hit next year's plan?" is one of the most important questions in revenue operations, and it's often answered with a spreadsheet that nobody fully trusts. Headcount on one tab, ramp assumptions on another, attrition as a fudge factor at the bottom, and a total that changes every time someone edits a cell.</p>
+<p>It fits in one SQL query. The query is short enough to read in a meeting, it runs on data you already have, and anyone can change an assumption and rerun it. Here's how.</p>
+<h2>Three small tables</h2>
+<p><strong>A roster:</strong> every rep, their start date, and whether they're already here or a planned hire.</p>
+<pre><code>rep,start_date,status
+Ana,2023-02-01,active
+Ben,2024-06-01,active
+Cara,2022-09-01,active
+Dev,2025-11-01,active
+Eli,2026-08-01,active
+Fay,2026-10-01,active
+Gus,2027-02-01,planned_hire
+Hal,2027-04-01,planned_hire
+Ida,2027-07-01,planned_hire</code></pre>
+<p><strong>A ramp curve:</strong> the share of a fully ramped rep's output a new rep produces in each month of tenure. Anything past the table counts as fully ramped.</p>
+<pre><code>tenure_month,productivity
+1,0.00
+2,0.10
+3,0.25
+4,0.50
+5,0.75</code></pre>
+<p><strong>Quarterly targets</strong>, which I've put inline in the query.</p>
+<p>Two assumptions sit inside the query as numbers you can see and change: a ramped rep books $85,000 a month, and 2.5% of reps leave each month.</p>
+<h2>The query</h2>
+<pre><code class="language-sql">-- monthly sales capacity for 2027, in ramped-rep equivalents, with expected attrition
+with months as (
+    select unnest(generate_series(date '2027-01-01', date '2027-12-01', interval 1 month))::date as month
+),
+rep_months as (
+    select m.month, r.rep,
+           datediff('month', r.start_date, m.month) + 1 as tenure_month
+    from months m
+    join roster r on r.start_date &lt;= m.month
+),
+productive as (
+    select rm.month,
+           coalesce(rp.productivity, 1.0)                    -- past the ramp table means fully ramped
+             * power(1 - 0.025, datediff('month', date '2027-01-01', rm.month)) as capacity   -- 2.5% a month leave
+    from rep_months rm
+    left join ramp rp using (tenure_month)
+)
+select 'Q' || quarter(month) as qtr,
+       round(sum(capacity) / 3, 1) as avg_ramped_reps,
+       round(sum(capacity) * 85000) as capacity_bookings,     -- a ramped rep books $85k a month
+       any_value(t.target) as target,
+       round(sum(capacity) * 85000 / any_value(t.target), 2) as coverage
+from productive
+join (values (1, 1800000), (2, 2000000), (3, 2200000), (4, 2600000)) t(q, target) on t.q = quarter(month)
+group by 1
+order by 1;</code></pre>
+<p>It builds one row per rep per month, works out each rep's tenure in that month, looks up their productivity from the ramp curve, and discounts it by the chance they've left by then. Summed by quarter, that's capacity in ramped-rep equivalents. Multiply by productivity per rep and you have capacity in bookings.</p>
+<pre><code>qtr  avg_ramped_reps  capacity_bookings  target  coverage
+ Q1              5.6          1436930.0 1800000      0.80
+ Q2              6.0          1523615.0 2000000      0.76
+ Q3              6.6          1679216.0 2200000      0.76
+ Q4              6.8          1731720.0 2600000      0.67</code></pre>
+<p>Nine names on the roster, but only 5.6 ramped reps' worth of capacity in the first quarter, because two reps are still ramping and the planned hires haven't started. By the fourth quarter, the three planned hires are mostly ramped, but attrition has taken its share, and the target has grown faster than the team. Capacity covers 80% of the target in Q1 and only 67% in Q4.</p>
+<p>The plan, as staffed, misses every quarter.</p>
+<h2>Testing a fix</h2>
+<p>The value of having this in a query is how fast you can test changes. What if three more reps started on February 1?</p>
+<pre><code class="language-python">"""What if three more reps start on February 1?"""
+import duckdb
+
+con = duckdb.connect()
+con.execute("create table roster as select * from read_csv_auto('roster.csv')")
+con.execute("create table ramp as select * from read_csv_auto('ramp.csv')")
+base = con.sql(open("capacity.sql").read()).df()
+con.execute("insert into roster values ('New1', '2027-02-01', 'planned_hire'), "
+            "('New2', '2027-02-01', 'planned_hire'), ('New3', '2027-02-01', 'planned_hire')")
+more = con.sql(open("capacity.sql").read()).df()
+more["added"] = more.capacity_bookings - base.capacity_bookings
+print(more[["qtr", "coverage", "added"]].to_string(index=False))</code></pre>
+<pre><code>qtr  coverage    added
+ Q1      0.81  24241.0
+ Q2      0.93 342817.0
+ Q3      1.05 640895.0
+ Q4      0.89 594019.0</code></pre>
+<p>Three February hires add almost nothing in Q1, because they spend it ramping. They add $343,000 in Q2 and more than $600,000 in each of Q3 and Q4. Q3 now has enough capacity. Q4 still doesn't: the target jumps by $400,000 in Q4, and hires started in February can't fully cover that plus attrition.</p>
+<p>That's a useful, specific conversation to have with finance: hire three more in February and Q2 through Q4 improve substantially, but Q4 needs either more hires by mid-year or a lower target.</p>
+<h2>What the query doesn't do</h2>
+<p><strong>It assumes every ramped rep is the same.</strong> You can add a productivity column to the roster for reps who are known to be above or below average. Be careful, though: planning on individual reps' best years is a reliable way to overestimate.</p>
+<p><strong>Attrition is an expected value.</strong> The query reduces everyone a little each month instead of removing specific people. For planning totals, that's right. For individual territories, it isn't.</p>
+<p><strong>It's capacity, not demand.</strong> Reps need pipeline to book anything. A capacity plan that says the team can book $2.2 million in Q3 assumes there's enough pipeline to support it. Run a pipeline plan alongside.</p>
+<p><strong>The inputs need checking.</strong> The ramp curve and productivity per rep should come from your own history: bookings by tenure month for reps hired in the last two years, and the median ramped rep's monthly bookings. Plans built on optimistic ramp curves are where most capacity gaps come from.</p>
+<h2>Why a query beats a spreadsheet here</h2>
+<p>A spreadsheet can do all of this, and many teams should keep using one. But a query has three advantages for this particular job. The roster can come straight from the HR system, so it's always current. Every assumption is visible in one place. And scenarios are cheap: change a start date, add a row, rerun. When planning season comes, being able to answer "what if" in a minute instead of a day changes how good the plan ends up.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales capacity and planning at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
