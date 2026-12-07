@@ -1,0 +1,54 @@
+<p>"Average attainment was 90% last year" is one of the most common sentences in a sales planning deck, and one of the least informative. It sounds like a team that came close. It could describe a team where nearly everyone came close. It could also describe a team where a handful of reps crushed their numbers and most of the rest were nowhere near.</p>
+<p>Those are completely different businesses with different problems. The average can't tell them apart. The distribution can.</p>
+<h2>Two teams, one average</h2>
+<p>I simulated two teams of 40 reps. Team A is what a healthy plan looks like: most reps land between 70% and 110%. Team B has six stars who book about twice their quota, and everyone else does much worse.</p>
+<pre><code class="language-sql">-- summary per team
+select team,
+       round(avg(attainment), 2) as average,
+       round(median(attainment), 2) as median,
+       round(avg((attainment &gt;= 1.0)::int), 2) as share_at_quota,
+       round(avg((attainment &lt; 0.5)::int), 2) as share_under_half,
+       -- how much of the team's total bookings the top 20% of reps delivered
+       round(sum(attainment) filter (where pct &gt;= 0.8) / sum(attainment), 2) as top_fifth_share
+from (select *, percent_rank() over (partition by team order by attainment) as pct from attainment)
+group by team
+order by team;</code></pre>
+<pre><code>team  average  median  share_at_quota  share_under_half  top_fifth_share
+   A     0.91    0.89            0.25              0.00             0.25
+   B     0.88    0.71            0.20              0.13             0.40</code></pre>
+<p>The averages are almost the same: 91% and 88%. On a summary slide, these are the same team.</p>
+<p>Look at the rest of the row. Team B's median rep hit 71% of quota. 13% of its reps were under half. And the top fifth of the team delivered 40% of its bookings, compared with 25% for Team A.</p>
+<p>Now the full distribution:</p>
+<pre><code class="language-sql">-- reps by attainment band
+select team,
+       case when attainment &lt; 0.5 then 'a: under 50%'
+            when attainment &lt; 0.8 then 'b: 50-80%'
+            when attainment &lt; 1.0 then 'c: 80-100%'
+            when attainment &lt; 1.5 then 'd: 100-150%'
+            else 'e: 150%+' end as band,
+       count(*) as reps
+from attainment
+group by 1, 2
+order by 1, 2;</code></pre>
+<pre><code>team           A   B
+band
+a: under 50%   0   5
+b: 50-80%     10  20
+c: 80-100%    20   7
+d: 100-150%   10   2
+e: 150%+       0   6</code></pre>
+<p>Team A is a hump around quota. Team B is a big group of struggling reps and a small group of stars, with very little in between.</p>
+<h2>What each shape tells you</h2>
+<p><strong>A hump just below quota (Team A)</strong> usually means quotas are a bit high, but fairly set. Reps are close, the plan is roughly right, and modest changes, like slightly lower quotas or a bit more pipeline, would move a lot of reps over the line.</p>
+<p><strong>A long tail of stars with a big group well below (Team B)</strong> usually means something structural. A few possibilities, in rough order of how often I'd check them:</p>
+<ul><li><strong>Territories aren't equal.</strong> The stars may have the best accounts. Check territory potential against attainment.</li><li><strong>Lead or pipeline distribution isn't equal.</strong> If inbound or partner leads cluster with a few reps, so will attainment.</li><li><strong>Quotas don't account for ramp.</strong> New reps with full-year quotas will pile up at the bottom.</li><li><strong>A few large deals.</strong> One or two huge wins can put a rep at 200% in a year that was otherwise ordinary. Check how much of each star's number came from their single largest deal.</li><li><strong>Real skill differences.</strong> Sometimes the stars really are better. But it's worth ruling out the other causes first, because they're easier to fix.</li></ul>
+<p>In Team B, raising quotas because "average attainment is close to 90%" would be a serious mistake. The stars would still beat their numbers, and most of the team, already at 71% at the median, would fall further behind.</p>
+<h2>What to report instead</h2>
+<p><strong>Median attainment.</strong> It describes the typical rep and isn't pulled around by stars.</p>
+<p><strong>Share of reps at or above quota.</strong> Many sales leaders aim for a majority of reps at quota in a well-set plan. If it's far below that year after year, quotas are too high, or something about how opportunity is distributed is broken.</p>
+<p><strong>The distribution itself.</strong> A simple bar chart of reps by attainment band shows the shape at a glance. It belongs on the same slide as the average, if the average appears at all.</p>
+<p><strong>Concentration.</strong> The share of bookings from the top 20% of reps. When it's high, the company's number depends on a few people, which is a retention risk as much as a planning one. If two of Team B's six stars leave, the year looks very different.</p>
+<p><strong>Attainment by tenure and territory.</strong> Split the distribution by how long reps have been ramped and by territory potential. If the bottom of the distribution is mostly new reps or small territories, that's the cause.</p>
+<h2>Why the average survives</h2>
+<p>The average sticks around because it's easy, and because total bookings divided by total quota is a real number that finance cares about. It's fine to report it. Just don't use it to describe how the team is doing, or to set next year's quotas. For that, you need to know whether most reps were close or most reps were far, and only the distribution can tell you.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about quotas, sales planning, and the metrics behind them at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
