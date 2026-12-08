@@ -1,0 +1,102 @@
+<p>Commission plans are software. They take inputs (deals, dates, splits, quotas), apply rules, and produce outputs that people's paychecks depend on. But most plans are designed in a slide deck, approved in a meeting, and implemented in a spreadsheet or a comp tool, without anyone writing down what the right answer is for the cases that will cause trouble.</p>
+<p>Then the first unusual deal arrives, the plan pays something nobody intended, and someone has to decide whether to honor it.</p>
+<p>Software engineers deal with this by writing tests: specific inputs with the expected output, checked automatically. The same discipline works for commission plans, and it catches the expensive mistakes before a rep finds them.</p>
+<h2>A plan, written as code</h2>
+<p>Here's a simple plan. Reps earn 10% on bookings up to quota, and 15% on bookings above quota, up to a cap at three times quota. Each tier pays only on the dollars inside it, the way tax brackets work.</p>
+<pre><code class="language-python">"""A commission plan as code: 10% base rate, 15% on bookings above quota, capped at 3x quota."""
+QUOTA = 1_000_000
+TIERS = [(0, QUOTA, 0.10), (QUOTA, 3 * QUOTA, 0.15)]   # (from, to, rate): marginal, like tax brackets
+
+
+def commission(bookings_to_date, deal_amount):
+    """Commission on one deal, given what the rep had already booked this year before it."""
+    start, end = bookings_to_date, bookings_to_date + deal_amount
+    paid = 0.0
+    for lo, hi, rate in TIERS:
+        overlap = max(0.0, min(end, hi) - max(start, lo))
+        paid += overlap * rate
+    return round(paid, 2)
+
+
+def commission_retroactive(bookings_to_date, deal_amount):
+    """The version people often build first: once over quota, every dollar earns 15%."""
+    end = bookings_to_date + deal_amount
+    total_after = end * (0.15 if end &gt; QUOTA else 0.10)
+    total_before = bookings_to_date * (0.15 if bookings_to_date &gt; QUOTA else 0.10)
+    return round(total_after - total_before, 2)
+
+
+def split(amount, shares):
+    """Split a commission between reps; rounding leftovers go to the first rep so nothing is lost."""
+    parts = [round(amount * s, 2) for s in shares]
+    parts[0] = round(parts[0] + amount - sum(parts), 2)
+    return parts
+
+
+def clawback(bookings_to_date_at_close, deal_amount):
+    """A churned deal is clawed back at the rates it was actually paid at."""
+    return commission(bookings_to_date_at_close, deal_amount)</code></pre>
+<p>The file also includes a second version of the commission function, written the way plans are often first implemented in a spreadsheet: check whether the rep is over quota after the deal, and if so, pay 15% on everything. It looks equivalent. It isn't.</p>
+<h2>The tests</h2>
+<p>Each test is a deal, the state of the rep's year when it closed, and what the plan should pay. The interesting ones are at the edges.</p>
+<pre><code class="language-python">"""Edge cases for the plan. Run: python3 test_comp.py"""
+from comp import QUOTA, clawback, commission, commission_retroactive, split
+
+cases = []
+
+
+def case(name, got, want):
+    cases.append((name, got, want, abs(got - want) &lt; 0.005 if isinstance(want, float) else got == want))
+
+
+# ordinary deals
+case("deal well below quota", commission(200_000, 100_000), 10_000.0)
+case("deal entirely above quota", commission(1_200_000, 100_000), 15_000.0)
+# a deal that crosses quota is paid partly at each rate
+case("deal crossing quota", commission(950_000, 100_000), 50_000 * 0.10 + 50_000 * 0.15)
+# the cap: nothing above 3x quota
+case("deal crossing the cap", commission(2_950_000, 100_000), 50_000 * 0.15)
+case("deal entirely above the cap", commission(3_100_000, 100_000), 0.0)
+# order shouldn't matter: two deals in either order pay the same total
+a = commission(900_000, 50_000) + commission(950_000, 200_000)
+b = commission(900_000, 200_000) + commission(1_100_000, 50_000)
+case("same deals, different order, same total", round(a, 2), round(b, 2))
+# splits must add up to the whole
+case("three-way split adds up", sum(split(1_000.00, [1 / 3, 1 / 3, 1 / 3])), 1_000.00)
+# clawback reverses exactly what was paid
+paid = commission(950_000, 100_000)
+case("clawback equals what was paid", clawback(950_000, 100_000), paid)
+# the retroactive version: a small deal that crosses quota
+case("retroactive version, same $10k deal", commission_retroactive(995_000, 10_000), commission(995_000, 10_000))
+
+w = max(len(c[0]) for c in cases)
+for name, got, want, ok in cases:
+    print(f"{'ok  ' if ok else 'FAIL'} {name:{w}s}  got {got:&gt;12,.2f}  expected {want:&gt;12,.2f}")</code></pre>
+<pre><code>ok   deal well below quota                       got    10,000.00  expected    10,000.00
+ok   deal entirely above quota                   got    15,000.00  expected    15,000.00
+ok   deal crossing quota                         got    12,500.00  expected    12,500.00
+ok   deal crossing the cap                       got     7,500.00  expected     7,500.00
+ok   deal entirely above the cap                 got         0.00  expected         0.00
+ok   same deals, different order, same total     got    32,500.00  expected    32,500.00
+ok   three-way split adds up                     got     1,000.00  expected     1,000.00
+ok   clawback equals what was paid               got    12,500.00  expected    12,500.00
+FAIL retroactive version, same $10k deal      got    51,250.00  expected     1,250.00</code></pre>
+<h2>What the failing test found</h2>
+<p>A rep at $995,000 closes a $10,000 deal. Under the marginal plan, they earn $1,250: 10% on the $5,000 that gets them to quota, and 15% on the $5,000 above it.</p>
+<p>Under the retroactive version, crossing quota re-rates the entire year. Every dollar of the first $995,000 jumps from 10% to 15%, and the whole difference is paid on this deal. The $10,000 deal pays $51,250.</p>
+<p>Some companies want a retroactive accelerator on purpose, as a reward for hitting quota. That's a legitimate design choice, but it should be a choice. It creates a cliff: a rep at 99% has a huge incentive to pull any deal into this period, at any discount, and a rep who just misses gets nothing extra at all. If nobody decided that, the test shows it before a rep does.</p>
+<h2>The edge cases worth testing</h2>
+<p><strong>Deals that cross a tier boundary.</strong> The most common source of wrong payments. Test a deal that starts below and ends above each threshold.</p>
+<p><strong>The cap.</strong> Deals that cross the cap, and deals entirely above it. Decide whether anything above the cap pays at all, and write it down.</p>
+<p><strong>Order of deals.</strong> If two deals close on the same day, does it matter which is counted first? With marginal tiers, it shouldn't. If your plan has per-deal rules, like a bonus for deals over a certain size, it might. Test both orders.</p>
+<p><strong>Splits.</strong> Splitting $1,000 three ways gives $333.33 each, which adds up to $999.99. Someone has to get the extra cent, and the rule should be explicit. In larger numbers, rounding errors across hundreds of splits become real money.</p>
+<p><strong>Clawbacks.</strong> If a customer churns and the commission is clawed back, at what rate? The rate it was paid at, or the rep's current rate? If a deal crossed a tier when it closed, a clawback at the wrong rate takes back more or less than was paid.</p>
+<p><strong>Mid-year changes.</strong> Quota changes, territory moves, a rep going on leave. Each one needs a rule for how bookings before and after are treated.</p>
+<p><strong>Multi-year and ramped deals.</strong> Is a three-year contract credited at the first year's value, the total, or something in between? What if the price ramps up each year?</p>
+<h2>Making it a habit</h2>
+<p><strong>Write the tests with the plan.</strong> When the plan is designed, have finance, sales leadership, and revenue operations agree on the expected payout for 15 to 20 specific scenarios. Those scenarios become the tests. Arguments about intent happen before launch, not after the first payout.</p>
+<p><strong>Run them against the real system.</strong> If the plan runs in a comp tool or spreadsheet, enter the test deals into a sandbox copy and compare. The tool is where the mistakes actually happen.</p>
+<p><strong>Add a test for every dispute.</strong> When a rep challenges a payout and the resolution reveals an unclear rule, turn the case into a test, so next year's plan handles it on purpose.</p>
+<p><strong>Rerun when the plan changes.</strong> Next year's plan will change rates and thresholds. The tests show immediately what else changed.</p>
+<p>Plans written as rules on a slide leave the hard cases to whoever implements them. Plans with tests make those cases a decision, which is what a comp plan should be.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales compensation, operations, and the systems behind them at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
