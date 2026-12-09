@@ -1,0 +1,79 @@
+<p>A spiff is a short-term sales incentive: an extra bonus for deals closed in the next three weeks, or for a particular product, or for anything that helps the quarter. They're popular because they work, in the sense that bookings go up during the spiff. Almost every spiff gets reported as a success.</p>
+<p>The question that rarely gets asked is where those bookings came from. Some are deals that wouldn't have happened without the incentive. Many are deals that were going to close anyway, a few weeks later, and got pulled forward. A pulled-forward deal costs you the spiff payout and usually a discount, and adds nothing to the year.</p>
+<h2>A simulated spiff</h2>
+<p>I simulated half a year of deals, each with a natural close week. In the last three weeks of the first quarter, a spiff runs. During the spiff, about a third of deals that would naturally close in the following six weeks get pulled into the spiff window. A handful of genuinely new deals also close because of it.</p>
+<p>Because it's a simulation, I know what would have happened without the spiff, so I can measure the real effect.</p>
+<pre><code class="language-python">"""A spiff in the last three weeks of a quarter: how much is new revenue, and how much was just moved?"""
+import random
+import statistics
+
+random.seed(39)
+WEEKS = 26
+SPIFF = range(10, 13)          # weeks 10-12 are the last three weeks of the quarter
+PULL_WINDOW = range(13, 19)    # deals naturally due in the next six weeks can be pulled in
+deals = []
+for _ in range(2600):
+    week = random.randrange(WEEKS)
+    amount = random.lognormvariate(10, 0.8)
+    deals.append([week, amount])
+
+
+def bookings(ds):
+    b = [0.0] * WEEKS
+    for w, a in ds:
+        b[w] += a
+    return b
+
+
+before = bookings(deals)
+after_deals = []
+for w, a in deals:
+    if w in PULL_WINDOW and random.random() &lt; 0.35:   # a third of near-term deals get pulled into the spiff
+        w = random.choice(list(SPIFF))
+    after_deals.append([w, a])
+for _ in range(12):                                     # plus a few genuinely new deals the spiff found
+    after_deals.append([random.choice(list(SPIFF)), random.lognormvariate(10, 0.8)])
+after = bookings(after_deals)
+
+base = statistics.mean(before[:10])
+spiff_total = sum(after[w] for w in SPIFF)
+dip_total = sum(after[w] for w in PULL_WINDOW)
+expected_spiff = sum(before[w] for w in SPIFF)
+expected_dip = sum(before[w] for w in PULL_WINDOW)
+print(f"spiff weeks:      {spiff_total / expected_spiff - 1:+.0%} vs. what those weeks would have booked")
+print(f"next six weeks:   {dip_total / expected_dip - 1:+.0%}")
+net = (spiff_total + dip_total) - (expected_spiff + expected_dip)
+print(f"net new bookings across both windows: {net / (spiff_total - expected_spiff):.0%} of the spiff-window lift, "
+      f"{net / (expected_spiff + expected_dip):+.1%} on those nine weeks")
+
+# what you can see in your own data, without knowing the counterfactual:
+weeks_before = statistics.mean(after[4:10])
+print(f"\nobservable: spiff weeks averaged {statistics.mean(after[w] for w in SPIFF) / weeks_before - 1:+.0%} vs the six weeks before,")
+print(f"            the six weeks after averaged {statistics.mean(after[w] for w in PULL_WINDOW) / weeks_before - 1:+.0%}")
+print(f"            the 9 weeks together: {(spiff_total + dip_total) / 9 / weeks_before - 1:+.0%}")</code></pre>
+<pre><code>spiff weeks:      +63% vs. what those weeks would have booked
+next six weeks:   -31%
+net new bookings across both windows: 6% of the spiff-window lift, +1.2% on those nine weeks</code></pre>
+<p>Bookings during the spiff are 63% higher than they would have been. That's the number that gets reported. The six weeks after are 31% lower. Add them up, and only 6% of the spiff lift is new business. Over the nine weeks, the spiff added 1.2% to bookings, and paid an incentive on all 63%.</p>
+<h2>What you can see in real data</h2>
+<p>In real life, you don't know what would have happened without the spiff. You only see bookings before, during, and after:</p>
+<pre><code>observable: spiff weeks averaged +80% vs the six weeks before,
+            the six weeks after averaged -25%
+            the 9 weeks together: +10%</code></pre>
+<p>The pattern is clear: a spike, then a hole. But the numbers are noisier. Compared with the six weeks before, the spiff looks like +80%, and the nine weeks together look like +10%, when the true effect is +1.2%. Weekly bookings bounce around a lot, so any before-and-after comparison has wide error bars.</p>
+<p>That's why a single spiff can't prove itself. The spike is always visible. Whether it's real growth is a much harder question.</p>
+<h2>Measuring it better</h2>
+<p><strong>Always look at the weeks after.</strong> The most important habit is simply to include the period after the spiff in the evaluation. A spiff report that stops on the last day of the spiff is guaranteed to look good. Include at least as many weeks after as your typical sales cycle.</p>
+<p><strong>Track pulled-forward deals directly.</strong> Close-date history tells you which deals had a close date after the spiff window and moved into it once the spiff was announced. Sum those. It's the most direct measure of pull-forward, and it doesn't depend on noisy comparisons.</p>
+<p><strong>Look at discounts in the spiff window.</strong> Pulled-forward deals often close with extra discount, because the rep needs the customer to sign early. Compare discount levels in the spiff window with normal weeks.</p>
+<p><strong>Compare against a group that didn't get it.</strong> If the spiff applies to one product, one region, or one team, compare with the ones that didn't get it, over the full period including the weeks after. That's much more reliable than comparing a team to its own history.</p>
+<p><strong>Repeat the analysis across several spiffs.</strong> One spiff's measurement is noisy. Five spiffs' measurements, averaged, start to tell you something.</p>
+<h2>When a spiff is worth it anyway</h2>
+<p>Pull-forward isn't always bad. Sometimes moving revenue matters.</p>
+<p><strong>Quarter-end reporting.</strong> If a public company needs to hit a quarterly number, pulling a deal from week two of next quarter into this one has real value, even if it adds nothing to the year. But it's a choice to borrow from next quarter, and next quarter's plan should know it.</p>
+<p><strong>Cash timing.</strong> If cash is tight, closing deals earlier can matter more than the incentive costs.</p>
+<p><strong>New product adoption.</strong> A spiff on a new product can get reps to learn how to sell it. The value is in the learning, not in the spiff-window bookings, so measure adoption in the months after.</p>
+<p>In each case, the spiff should be judged on what it was actually for, not on the spike.</p>
+<h2>The point</h2>
+<p>Every spiff produces a spike. Most of the spike is borrowed from the weeks that follow, and the hole afterward is easy to miss because by then everyone's looking at the next quarter. Measure through the hole, track the deals that moved, and decide whether moving revenue was worth what you paid for it.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales incentives and measuring them honestly at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
