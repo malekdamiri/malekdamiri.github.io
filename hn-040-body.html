@@ -1,0 +1,58 @@
+<p>Plot bookings by week of the quarter at almost any B2B company and you get the same picture: a long, flat stretch, then a steep climb in the last two weeks. Sales calls it the hockey stick. Everyone knows it's there, and most companies have quietly decided it's just how sales works.</p>
+<p>It's worth asking what it costs. Supply chain has a name for the same pattern in manufacturing: end-of-period loading, where factories rush to ship at month end to hit a target. The costs show up later, in overtime, quality problems, and returns. In sales, the costs show up as discounts and as customers who were never a good fit, and they're rarely added up.</p>
+<p>Here's a way to add them up with data you already have. I'll show it on simulated data, with the costs built in, so the method is clear. The numbers will differ in your company. The method won't.</p>
+<h2>The shape</h2>
+<p>Two years of closed-won deals, each tagged with the week of the quarter it closed in.</p>
+<pre><code class="language-sql">-- how lopsided is the quarter?
+select case when week_of_quarter &lt;= 11 then 'weeks 1-11'
+            when week_of_quarter = 12 then 'week 12'
+            else 'week 13' end as period,
+       round(count(*) / 8.0) as deals_per_quarter,
+       round(sum(list_price * (1 - discount)) / sum(sum(list_price * (1 - discount))) over (), 2) as share_of_bookings,
+       round(sum(list_price * discount) / sum(list_price), 3) as avg_discount,
+       round(avg(churned_at_first_renewal::int), 3) as churned_at_renewal
+from won_deals
+group by 1
+order by min(week_of_quarter);</code></pre>
+<pre><code>    period  deals_per_quarter  share_of_bookings  avg_discount  churned_at_renewal
+weeks 1-11              127.0               0.56         0.106               0.092
+   week 12               39.0               0.16         0.180               0.137
+   week 13               73.0               0.28         0.179               0.193</code></pre>
+<p>The last two weeks of the quarter, about 15% of the selling time, bring in 44% of bookings. That's the hockey stick.</p>
+<p>The other columns are where it gets expensive. Deals closed in the last two weeks were discounted about 18% on average, compared with about 11% earlier in the quarter. And they churned at their first renewal more often: 14% and 19%, against 9%.</p>
+<p>To be clear, I built those differences into the simulation. But they're the differences to check for, because the mechanism behind them is real. In the last two weeks, reps have a deadline and buyers know it. The rep needs the deal this week. The buyer can wait. That's a negotiation the buyer usually wins, through a bigger discount, looser terms, or a deal that closes before the customer is really ready.</p>
+<h2>Putting a number on it</h2>
+<p>The cost of the hockey stick is the difference between what late deals cost and what the same deals would have cost on normal terms.</p>
+<pre><code class="language-sql">-- what the last two weeks cost compared with the rest of the quarter's terms
+with late as (
+    select sum(list_price) as list,
+           sum(list_price * discount) as discount_given,
+           sum(list_price * (1 - discount) * churned_at_first_renewal::int) as churned_value
+    from won_deals where week_of_quarter &gt;= 12
+),
+early as (
+    select sum(list_price * discount) / sum(list_price) as discount_rate,
+           avg(churned_at_first_renewal::int) as churn_rate
+    from won_deals where week_of_quarter &lt;= 11
+)
+select round((late.discount_given - late.list * early.discount_rate) / 8) as extra_discount_per_quarter,
+       round((late.churned_value - (late.list - late.discount_given) * early.churn_rate) / 8) as extra_churn_per_quarter
+from late, early;</code></pre>
+<pre><code> extra_discount_per_quarter  extra_churn_per_quarter
+                   315711.0                 249025.0</code></pre>
+<p>In this simulation, closing deals at quarter end on quarter-end terms costs about $316,000 a quarter in extra discount, and about $249,000 a quarter in extra first-renewal churn. Against bookings of about $8 million a quarter, that's roughly 7% of the quarter's bookings, every quarter.</p>
+<p>That's a cost most companies never see in one place, because discounts show up in deal reviews, one deal at a time, and churn shows up a year later in a different team's numbers.</p>
+<h2>What to check in your own data</h2>
+<p><strong>Discount by week of quarter.</strong> The simplest and most telling cut. If discounts climb in the last two weeks, the deadline is costing you money.</p>
+<p><strong>Churn and downgrade by close week.</strong> Check first-renewal outcomes for deals by the week they closed. You need at least a year of history after the deals closed, so this works on older cohorts.</p>
+<p><strong>Payment terms and non-standard clauses.</strong> Late deals often carry extended payment terms, extra free months, or special clauses. Count them by close week.</p>
+<p><strong>Time from first meeting to close.</strong> If late-quarter deals have much shorter cycles than average, some of them were rushed.</p>
+<p><strong>Which deals were pushed in.</strong> Close-date history shows deals that had a close date next quarter and were pulled in during the last two weeks. Those are the most likely to carry extra discount.</p>
+<h2>Flattening the stick</h2>
+<p>The hockey stick won't disappear. Quarterly targets create it, and those aren't going away. But it can be flatter, and every bit flatter is cheaper.</p>
+<p><strong>Pay on a monthly or rolling schedule where you can.</strong> If commissions or accelerators reset quarterly, the incentive to cram is quarterly too. Monthly milestones spread the pressure.</p>
+<p><strong>Make discount approvals stricter, not looser, at quarter end.</strong> Many companies do the opposite and fast-track approvals in the last week. That tells buyers the best price is available at the deadline.</p>
+<p><strong>Forecast earlier.</strong> A team that knows by week eight that it's short can work on pipeline. A team that finds out in week twelve can only discount.</p>
+<p><strong>Count the cost in the numbers.</strong> Report average discount and first-year churn by close week next to bookings. When the cost of the hockey stick is visible in the same report as its benefit, the conversation about it changes.</p>
+<p>The hockey stick feels free because the bookings arrive on time and the costs arrive later, somewhere else. Bring them together and you'll know what the deadline is really worth.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales operations and the supply chain patterns that show up in revenue at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
