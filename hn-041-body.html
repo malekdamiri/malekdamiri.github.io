@@ -1,0 +1,55 @@
+<p>Here's a monthly funnel report that shows up in a lot of marketing and sales reviews: leads created this month, opportunities created this month, and the ratio between them. It's easy to build, it updates itself, and it's subtly broken.</p>
+<p>The opportunities created this month mostly didn't come from this month's leads. They came from leads created over the last several weeks. Dividing one by the other mixes two different groups of people, and the ratio moves whenever lead volume moves, even if nothing about lead quality has changed.</p>
+<h2>A campaign that "hurt" conversion</h2>
+<p>I simulated eight months of leads. In March, a big campaign more than doubles lead volume. Every lead, in every month, has exactly the same 12% chance of becoming an opportunity, a few weeks after it arrives. Lead quality never changes.</p>
+<p>Here's the period report:</p>
+<pre><code class="language-sql">-- period method: opportunities created this month / leads created this month
+with l as (select date_trunc('month', created) as m, count(*) as leads from leads group by 1),
+     o as (select date_trunc('month', opportunity_created) as m, count(*) as opps from leads group by 1)
+select strftime(l.m, '%Y-%m') as month, leads, opps, round(opps / leads, 3) as conversion
+from l join o using (m)
+where l.m between '2025-11-01' and '2026-05-01'
+order by l.m;</code></pre>
+<pre><code>  month  leads  opps  conversion
+2025-11    954    97       0.102
+2025-12    998   117       0.117
+2026-01    982    95       0.097
+2026-02    854    97       0.114
+2026-03   2177   158       0.073
+2026-04    906   172       0.190
+2026-05   1000   153       0.153</code></pre>
+<p>March conversion drops to 7.3%. Someone will conclude the campaign brought in poor leads. Then April jumps to 19%, and someone will credit whatever changed in April. Neither is true. In March, the denominator doubled immediately, but most of the opportunities from those leads hadn't been created yet. In April, they arrived, divided by a normal month's leads.</p>
+<p>The period ratio isn't measuring conversion. It's measuring how lead volume this month compares with lead volume a few weeks ago.</p>
+<h2>The cohort version</h2>
+<p>The fix is to follow each month's leads: of the leads created in a month, what share became an opportunity within a fixed window, here 90 days?</p>
+<pre><code class="language-sql">-- cohort method: of the leads created in a month, what share became an opportunity within 90 days?
+select strftime(date_trunc('month', created), '%Y-%m') as cohort,
+       count(*) as leads,
+       round(avg((opportunity_created is not null and opportunity_created &lt; created + 90)::int), 3) as converted_90d
+from leads
+where created between '2025-11-01' and '2026-03-31'     -- only cohorts with a full 90 days to convert
+group by 1
+order by 1;</code></pre>
+<pre><code> cohort  leads  converted_90d
+2025-11    954          0.131
+2025-12    998          0.099
+2026-01    982          0.098
+2026-02    854          0.108
+2026-03   2177          0.116</code></pre>
+<p>March's leads converted at 11.6%, right in line with every other month. The campaign brought in more leads of the same quality. That's a very different conclusion, and it's the one that matters for deciding whether to run the campaign again.</p>
+<p>The 90-day window matters. Without it, older cohorts have had more time to convert than newer ones, and the comparison is unfair. With it, every cohort gets the same chance. The cost is that you can't see a cohort's result until 90 days have passed, which is why the query stops at March. Pick a window that covers most conversions; your own data will tell you how long that is.</p>
+<p>The remaining month-to-month variation, from about 10% to 13%, is just noise around the true 12%. With about a thousand leads a month, a couple of points either way is normal.</p>
+<h2>Where else this happens</h2>
+<p>Any funnel ratio built from two counts in the same period has this problem.</p>
+<p><strong>Opportunity to closed-won, by month.</strong> Deals won this month came from opportunities created months ago.</p>
+<p><strong>Trial to paid, by week.</strong> Conversions this week came from trials started earlier.</p>
+<p><strong>Meetings booked to meetings held.</strong> A smaller lag, but the same issue around holidays and campaigns.</p>
+<p><strong>Win rate by quarter</strong>, when it's wins this quarter divided by opportunities created this quarter.</p>
+<p>The longer the lag between the two stages, and the more volume swings, the more misleading the period ratio becomes.</p>
+<h2>Practical advice</h2>
+<p><strong>Use cohort conversion for quality questions.</strong> "Are this campaign's leads any good?" and "Did conversion improve after we changed the form?" are questions about specific groups of leads. Only a cohort answers them.</p>
+<p><strong>Keep period counts for capacity questions.</strong> "How many opportunities will sales receive next month?" is a volume question, and counts by period are fine for it. Just don't divide them by each other.</p>
+<p><strong>Show the cohort's age.</strong> For recent cohorts that haven't completed their window, show conversion to date with the number of days elapsed. Label it clearly so nobody compares an unfinished cohort with finished ones.</p>
+<p><strong>Watch out after big campaigns.</strong> If a period conversion rate drops sharply in a month with unusually high volume, the first suspect is the denominator, not the leads.</p>
+<p>Funnel reports exist to tell you whether things are getting better or worse. A ratio that swings whenever volume changes can't do that. Follow the cohort, and the noise goes away.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about funnel metrics and the reporting traps inside them at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
