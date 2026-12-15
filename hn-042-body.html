@@ -1,0 +1,70 @@
+<p>Pull up lead-to-customer conversion by the month leads were created, and you'll almost always see the same thing: older months look fine, and the last few months look terrible. It's tempting to conclude that lead quality is falling, or that the latest campaign is a dud.</p>
+<p>Usually, the newest leads just haven't had time. If it takes four months on average for a lead to become a customer, a lead created two months ago is only halfway through its journey. Its cohort's conversion rate will keep climbing for months.</p>
+<p>The trap is well known. What's less well known is that insurance companies solved a version of it long ago, and their method works directly on a funnel.</p>
+<h2>The problem, in numbers</h2>
+<p>I simulated 18 months of leads. Every month's leads convert to customers at the same true rate, about 6%, with a long lag: the median lead that converts takes about four months. Here's the conversion each cohort has reached by the end of June 2026, along with a projection explained below:</p>
+<pre><code> cohort  months_old  converted_so_far  projected_12m
+2025-07          12            0.0557         0.0557
+2025-08          11            0.0629         0.0640
+2025-09          10            0.0538         0.0563
+2025-10           9            0.0506         0.0549
+2025-11           8            0.0548         0.0626
+2025-12           7            0.0499         0.0617
+2026-01           6            0.0391         0.0541
+2026-02           5            0.0384         0.0650
+2026-03           4            0.0206         0.0481
+2026-04           3            0.0117         0.0541
+2026-05           2            0.0039         0.0648
+2026-06           1            0.0000         0.0000</code></pre>
+<p>Look at the <code>converted_so_far</code> column. It falls steadily from about 5.5% to almost nothing. A dashboard showing this column would suggest lead quality collapsed in the spring. It didn't change at all.</p>
+<h2>How insurers handle it</h2>
+<p>Insurance companies have exactly this problem. Claims from accidents that happened this year keep arriving for years afterward, so this year's losses always look small at first. Actuaries use a method called the chain ladder to estimate where each year will end up.</p>
+<p>The idea is simple. Lay out every cohort's results by age, which forms a triangle, because older cohorts have more ages filled in. Then, using the cohorts that have reached both ages, measure how much the total typically grows from one age to the next. Those ratios are called development factors. To project a young cohort, multiply its current result by the remaining factors.</p>
+<p>First, the triangle:</p>
+<pre><code class="language-sql">-- the triangle: cumulative conversion of each monthly cohort by age in months
+create or replace view triangle as
+with cohorts as (
+    select date_trunc('month', created) as cohort, count(*) as leads
+    from leads group by 1
+),
+ages as (
+    select c.cohort, c.leads, a.age
+    from cohorts c, range(1, 13) a(age)
+    where c.cohort + to_months(a.age) &lt;= date '2026-07-01'       -- only ages this cohort has reached
+)
+select a.cohort, a.age, a.leads,
+       (select count(*) from leads l
+        where date_trunc('month', l.created) = a.cohort
+          and l.became_customer &lt; a.cohort + to_months(a.age)) / a.leads as converted
+from ages a;</code></pre>
+<p>Then the factors and the projection:</p>
+<pre><code class="language-sql">-- development factors: how much conversion grows from one age to the next, measured on cohorts that have both ages
+with pairs as (
+    select t1.age, sum(t2.converted * t2.leads) / sum(t1.converted * t1.leads) as factor
+    from triangle t1
+    join triangle t2 on t2.cohort = t1.cohort and t2.age = t1.age + 1
+    group by t1.age
+),
+latest as (
+    select cohort, max(age) as age, arg_max(converted, age) as converted_so_far
+    from triangle group by cohort
+)
+select strftime(l.cohort, '%Y-%m') as cohort,
+       l.age as months_old,
+       round(l.converted_so_far, 4) as converted_so_far,
+       -- multiply by every remaining factor up to 12 months
+       round(l.converted_so_far * coalesce((select exp(sum(ln(factor))) from pairs p where p.age &gt;= l.age), 1), 4) as projected_12m
+from latest l
+where l.cohort &gt;= '2025-07-01'
+order by l.cohort;</code></pre>
+<p>The <code>projected_12m</code> column is the result. Every cohort with at least two months of history projects to somewhere between about 4.8% and 6.5% conversion within 12 months. That's the true rate, 6% with almost all conversions inside a year, plus noise. The collapse is gone.</p>
+<h2>Reading the projection honestly</h2>
+<p><strong>Young cohorts are noisy.</strong> A two-month-old cohort's projection rests on a handful of early conversions multiplied by a big factor. March 2026's 4.8% and May's 6.5% are both within the range of noise. Treat projections for cohorts under three or four months old as rough. The one-month-old cohort can't be projected at all: zero times anything is zero.</p>
+<p><strong>The method assumes the lag doesn't change.</strong> If sales starts working leads faster, recent cohorts will convert earlier than older ones did, and the factors will overstate their final conversion. If a process change slows things down, the opposite. When something changes in how leads are handled, the projection needs a caveat.</p>
+<p><strong>It needs history.</strong> You need enough mature cohorts to estimate each factor, ideally a year or more.</p>
+<p><strong>Show both columns.</strong> "Converted so far" is a fact. "Projected" is an estimate. Put them side by side and label them, so nobody confuses the two.</p>
+<h2>Where to use it</h2>
+<p>The chain ladder works on any metric where results keep arriving after the cohort is defined: lead to customer, trial to paid, opportunity to won, customer to expansion, even support tickets per customer cohort. The triangle-and-factors approach is the same each time.</p>
+<p>It's especially useful for marketing. Campaign results are almost always judged too early, when only the fast converters have shown up. A campaign that brings in slower, larger deals will look worse than one that brings in fast, small ones, right up until the slow deals close. Projecting each campaign's cohort forward gives both a fair comparison.</p>
+<p>The newest leads always look worst because they're the youngest. Compare cohorts at the same age, or project them to the same age, and the trend you're looking at becomes the trend that's actually there.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about funnel analytics and borrowing methods from other fields at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
