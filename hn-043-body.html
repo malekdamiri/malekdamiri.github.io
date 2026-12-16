@@ -1,0 +1,56 @@
+<p>Every marketing team eventually has the attribution argument. First-touch attribution says paid search and content are driving the business. Last-touch says it's events and sales outreach. Someone proposes a linear or time-decay model as a compromise, and the debate shifts to which model is right.</p>
+<p>None of them is right, because they answer different questions. And the disagreement between them is the most useful thing they produce. Where two models disagree tells you what role each channel plays. That's often more actionable than any single model's answer.</p>
+<h2>Three models on the same deals</h2>
+<p>I simulated 1,500 won deals with their marketing and sales touchpoints in order. Journeys run from one touch to seven. Some channels tend to start journeys, some tend to sit in the middle, and some tend to show up right before the deal is created. Real data is messier, but real channels do tend to have roles like these.</p>
+<p>Three common models:</p>
+<ul><li><strong>First touch:</strong> all credit to the first touchpoint.</li><li><strong>Last touch:</strong> all credit to the last touchpoint before the deal.</li><li><strong>Linear:</strong> credit split equally across every touchpoint.</li></ul>
+<pre><code class="language-sql">-- share of won deals credited to each channel, under three models
+with t as (
+    select *,
+           max(touch_order) over (partition by deal_id) as n_touches
+    from touches
+),
+credit as (
+    select channel,
+           sum(case when touch_order = 1 then 1 else 0 end) as first_touch,
+           sum(case when touch_order = n_touches then 1 else 0 end) as last_touch,
+           sum(1.0 / n_touches) as linear
+    from t
+    group by channel
+)
+select channel,
+       round(first_touch / sum(first_touch) over (), 3) as first_touch,
+       round(last_touch / sum(last_touch) over (), 3) as last_touch,
+       round(linear / sum(linear) over (), 3) as linear,
+       round(last_touch / sum(last_touch) over () - first_touch / sum(first_touch) over (), 3) as closer_minus_opener
+from credit
+order by linear desc;</code></pre>
+<pre><code>       channel  first_touch  last_touch  linear  closer_minus_opener
+       content        0.325       0.051   0.211               -0.273
+         event        0.000       0.211   0.151                0.211
+      referral        0.074       0.260   0.127                0.186
+   paid search        0.308       0.041   0.112               -0.267
+   paid social        0.293       0.041   0.109               -0.252
+ email nurture        0.000       0.000   0.094                0.000
+       webinar        0.000       0.000   0.092                0.000
+sales outreach        0.000       0.197   0.052                0.197
+  demo request        0.000       0.199   0.052                0.199</code></pre>
+<p>Under first touch, content, paid search, and paid social take more than 90% of the credit. Under last touch, they take about 13%, and events, referrals, sales outreach, and demo requests take most of the rest. Same deals, same touchpoints, opposite stories.</p>
+<h2>Read the disagreement</h2>
+<p>The last column, last-touch share minus first-touch share, sorts channels by role.</p>
+<p><strong>Strongly negative: openers.</strong> Content, paid search, and paid social start journeys. They bring people in for the first time. Cut them and the top of the funnel shrinks, but the effect shows up months later, after the deals they would have started fail to appear.</p>
+<p><strong>Strongly positive: closers.</strong> Events, referrals, demo requests, and sales outreach show up just before the deal. They turn interest into action. Cut them and conversion falls quickly.</p>
+<p><strong>Zero in both, but present in linear: the middle.</strong> Email nurture and webinars never get first or last touch in this simulation, so both single-touch models give them nothing. The linear model gives each about 9%. Those channels keep people engaged between the first visit and the sales conversation. Single-touch models will always tell you to cut them. Whether you should depends on whether journeys without them convert as well, which none of these models can answer.</p>
+<h2>What each model is good for</h2>
+<p><strong>First touch answers "what brings new people in?"</strong> Use it to judge channels whose job is awareness and new demand.</p>
+<p><strong>Last touch answers "what tips people into a conversation?"</strong> Use it to judge channels whose job is conversion.</p>
+<p><strong>Linear answers "what's present in successful journeys?"</strong> It's a reasonable summary of involvement, but don't read it as cause. A channel that appears in every journey, like a newsletter everyone gets, will get credit whether or not it does anything.</p>
+<p>None of the three answers the question budget owners actually care about: if we spent less on this channel, how many fewer deals would we get? That's a causal question. Attribution models assign credit; they don't measure cause.</p>
+<h2>Getting to cause</h2>
+<p><strong>Holdouts.</strong> Turn a channel off for a random set of regions, accounts, or weeks, and compare. It's the most reliable way to measure what a channel adds. It's also uncomfortable, so it's usually done for one channel at a time.</p>
+<p><strong>Spend changes over time.</strong> When spend on a channel changes sharply, for a reason unrelated to demand, look at what happens to pipeline in the months after. It's a natural experiment, imperfect but useful.</p>
+<p><strong>Ask.</strong> A "how did you hear about us?" field, filled in by people, is biased and incomplete, but it catches word of mouth, podcasts, and communities that no tracking pixel sees.</p>
+<h2>How I'd report it</h2>
+<p>Show first touch, last touch, and linear side by side, every time, in a table like the one above. Add the role column. Then talk about channels in terms of their job: openers judged on new-person reach, closers on conversion, middle channels on whether journeys with them convert better than journeys without.</p>
+<p>The argument about which model is right goes away once everyone sees that the models are describing different jobs. And the channels that only one model favors stop being cut by accident.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about marketing and sales analytics at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
