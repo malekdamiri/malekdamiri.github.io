@@ -1,0 +1,61 @@
+<p>"What share of pipeline did marketing source?" sounds like a factual question. In most companies, it's a negotiation. Marketing has a number. Sales has a different number. Both were calculated carefully from the same CRM. The quarterly business review turns into a debate about whose number is right, and nobody notices that they're answering different questions.</p>
+<p>The fix isn't a better attribution model. It's a written definition, agreed before the quarter starts, that both teams will live with even when it doesn't flatter them.</p>
+<h2>Four reasonable definitions, four answers</h2>
+<p>I simulated 1,200 opportunities with the activity on their accounts before each one was created. About a third started with a demo request, about 40% with a rep's outbound sequence, and the rest with a partner referral. On top of that, many accounts had received background marketing: newsletter clicks, webinars, ebooks, event visits, sometimes more than a year earlier.</p>
+<p>Here are four definitions of "marketing-sourced," each of which I've seen used in good faith:</p>
+<pre><code class="language-sql">-- the share of pipeline that is "marketing-sourced" under four plausible definitions
+with first_touch as (
+    select opp_id, arg_min(kind, day) as kind from touches group by 1
+),
+last_touch as (
+    select opp_id, arg_max(kind, day) as kind from touches group by 1
+),
+any_marketing_90d as (
+    select distinct t.opp_id
+    from touches t join opps o using (opp_id)
+    where t.kind = 'marketing' and t.day &gt;= o.created - 90
+),
+hand_raise_30d as (
+    select distinct t.opp_id
+    from touches t join opps o using (opp_id)
+    where t.what = 'demo request' and t.day &gt;= o.created - 30
+)
+select 'a: first touch ever was marketing' as definition,
+       round(sum(amount) filter (where f.kind = 'marketing') / sum(amount), 2) as marketing_share
+from opps join first_touch f using (opp_id)
+union all
+select 'b: last touch before the opp was marketing',
+       round(sum(amount) filter (where l.kind = 'marketing') / sum(amount), 2)
+from opps join last_touch l using (opp_id)
+union all
+select 'c: any marketing touch in the 90 days before',
+       round(sum(amount) filter (where opp_id in (select opp_id from any_marketing_90d)) / sum(amount), 2)
+from opps
+union all
+select 'd: a hand-raise (demo request) in the 30 days before',
+       round(sum(amount) filter (where opp_id in (select opp_id from hand_raise_30d)) / sum(amount), 2)
+from opps
+order by 1;</code></pre>
+<pre><code>                                          definition  marketing_share
+                   a: first touch ever was marketing             0.73
+          b: last touch before the opp was marketing             0.41
+        c: any marketing touch in the 90 days before             0.50
+d: a hand-raise (demo request) in the 30 days before             0.36</code></pre>
+<p>Same opportunities. Marketing sourced 36%, 41%, 50%, or 73% of pipeline, depending on the definition.</p>
+<p>Each one is defensible:</p>
+<ul><li><strong>First touch ever</strong> credits marketing with every account it touched first, even if that was an ebook download a year before a rep cold-called them. It's how marketing often thinks about demand creation.</li><li><strong>Last touch</strong> credits whoever touched the account right before the opportunity. It favors sales outreach and partner referrals, which tend to come last.</li><li><strong>Any marketing touch in 90 days</strong> credits marketing for being involved recently. Background marketing reaches lots of accounts, so this is generous.</li><li><strong>A hand-raise in 30 days</strong> only credits marketing when the buyer actively asked to talk. It's the strictest, and closest to what sales means by "inbound."</li></ul>
+<p>In this simulation, I know the truth: about 35% of opportunities started with a demo request. Definition d lands near it. But that's only because I built the data that way. In real data, nobody knows the truth, which is exactly why the definition has to be agreed rather than discovered.</p>
+<h2>What a good definition includes</h2>
+<p><strong>One owner per opportunity.</strong> Sourcing is about who started the conversation, so each opportunity gets exactly one source. Influence, meaning who was involved along the way, is a separate question with a separate report. Mixing them is where most double-counting comes from.</p>
+<p><strong>A time window.</strong> How long before the opportunity does a touch have to happen to count? Without a window, a webinar from two years ago can claim a deal. Thirty to ninety days is common. Pick one and write it down.</p>
+<p><strong>What counts as a touch.</strong> A demo request and a newsletter open are not the same signal. Most good definitions only count active hand-raises, like requests, sign-ups for a sales conversation, or replies, for sourcing, and leave passive engagement to influence reporting.</p>
+<p><strong>A tiebreaker.</strong> When a rep's outbound sequence and a marketing hand-raise both happen in the window, who gets it? A common rule: whichever came first, or whichever the buyer responded to. Decide in advance.</p>
+<p><strong>How partners fit in.</strong> Partner-sourced pipeline is its own category in many companies. If it's folded into marketing or sales, say which.</p>
+<p><strong>Where it's recorded.</strong> The source should be stamped on the opportunity when it's created, by a rule, not chosen later by a person. Self-reported source fields drift toward whoever is filling them in.</p>
+<h2>Making it stick</h2>
+<p><strong>Sign it before the quarter, not after.</strong> A definition agreed after you've seen the numbers is a negotiation. One agreed before is a rule.</p>
+<p><strong>Freeze the stamp.</strong> Once an opportunity's source is set, don't change it when new touches appear later. Otherwise the numbers for past quarters drift.</p>
+<p><strong>Report sourcing and influence side by side.</strong> Marketing's broader contribution is real and should be visible. Showing it on its own line takes pressure off the sourcing number, which then doesn't have to carry marketing's whole case.</p>
+<p><strong>Review it once a year.</strong> Go-to-market changes. A definition that made sense for an inbound-led company may not suit one that has shifted to outbound. Change it deliberately, restate the prior year under the new rule, and move on.</p>
+<p>The argument about the number is almost never really about the number. It's about the definition, and that's a much easier argument to settle when nobody yet knows which answer it will give.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about metric definitions and keeping sales and marketing on the same numbers at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
