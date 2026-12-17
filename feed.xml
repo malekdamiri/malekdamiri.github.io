@@ -7,6 +7,13 @@
     <language>en-us</language>
     <atom:link href="https://malekdamiri.com/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>A year-end checklist for revenue operations</title>
+      <link>https://malekdamiri.com/writing/year-end-revenue-operations-checklist/</link>
+      <guid isPermaLink="true">https://malekdamiri.com/writing/year-end-revenue-operations-checklist/</guid>
+      <description>Malek Damiri on what revenue operations should lock down before the year ends: definitions, snapshots, bookings reconciliation, comp, territories, and CRM cleanup.</description>
+      <dc:creator>Malek Damiri</dc:creator>
+    </item>
+    <item>
       <title>Volume went up and revenue went down. Here is the pandas to explain it</title>
       <link>https://malekdamiri.com/writing/revenue-decomposition-volume-mix-rate-pandas/</link>
       <guid isPermaLink="true">https://malekdamiri.com/writing/revenue-decomposition-volume-mix-rate-pandas/</guid>
