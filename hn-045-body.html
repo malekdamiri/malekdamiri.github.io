@@ -1,0 +1,54 @@
+<p>Most weekly business reviews start well and decay. In the first month, there's a tight deck with a handful of metrics and a real discussion. By month six, it's 40 slides, half the room is on laptops, and the meeting ends with "let's take that offline" more often than with a decision.</p>
+<p>The good ones have a few things in common, and none of them are about the slides. They're about which numbers are shown, how each number is framed, and what the meeting is for. Here's the template I'd start with, and the SQL behind its core table.</p>
+<h2>What the meeting is for</h2>
+<p>A weekly review has one job: notice what changed, decide whether it matters, and assign someone to act if it does. It's not for presenting work, celebrating wins, or explaining the strategy. Those have other meetings.</p>
+<p>That job sets the rules. Every number shown has to be able to change week to week. Every number needs a comparison that tells you whether this week was unusual. And every unusual number needs an owner who can say why.</p>
+<h2>The core table</h2>
+<p>One row per metric. For each, this week's value and three comparisons: against plan, against recent weeks, and against the same week last year.</p>
+<pre><code class="language-sql">-- one row per metric for the week just ended, with the comparisons a WBR needs
+with weekly as (
+    select date_trunc('week', day) as wk, metric, sum(value) as value
+    from daily
+    unpivot (value for metric in (new_leads, new_pipeline, bookings))
+    group by 1, 2
+),
+plan(metric, weekly_plan) as (values ('new_leads', 470), ('new_pipeline', 480000), ('bookings', 150000)),
+w as (
+    select *,
+           lag(value) over (partition by metric order by wk) as last_week,
+           avg(value) over (partition by metric order by wk rows between 4 preceding and 1 preceding) as prior_4wk_avg,
+           lag(value, 52) over (partition by metric order by wk) as same_week_last_year
+    from weekly
+)
+select metric, round(value) as this_week, weekly_plan as plan,
+       round(value / weekly_plan - 1, 2) as vs_plan,
+       round(value / prior_4wk_avg - 1, 2) as vs_4wk_avg,
+       round(value / same_week_last_year - 1, 2) as vs_last_year
+from w join plan using (metric)
+where wk = date '2026-10-26'
+order by case metric when 'new_leads' then 1 when 'new_pipeline' then 2 else 3 end;</code></pre>
+<p>On simulated data, for the week of October 26:</p>
+<pre><code>      metric  this_week   plan  vs_plan  vs_4wk_avg  vs_last_year
+   new_leads      507.0    470     0.08        0.19          0.40
+new_pipeline   544619.0 480000     0.13        0.33          0.33
+    bookings   139522.0 150000    -0.07        0.07         -0.12</code></pre>
+<p>Each comparison answers a different question.</p>
+<p><strong>Against plan:</strong> are we where we said we'd be? Bookings are 7% below plan this week.</p>
+<p><strong>Against the prior four weeks:</strong> is this week unusual? Pipeline is 33% above its recent average, which is a big move worth understanding.</p>
+<p><strong>Against the same week last year:</strong> is the change seasonal? Bookings are 12% below the same week last year, even though leads and pipeline are well up. That combination deserves a question: is the new pipeline converting more slowly, or is it simply too new to have closed yet?</p>
+<p>Any one comparison alone can mislead. Together, they usually tell you whether a number is worth discussing. If a metric is within normal range on all three, skip it in the meeting.</p>
+<h2>Which metrics belong</h2>
+<p><strong>A handful, not dozens.</strong> Five to ten metrics, covering the whole funnel: something about demand (leads, meetings), something about pipeline (created, current coverage), something about outcomes (bookings, wins), and something about customers (churn, expansion, support load). If a metric hasn't prompted a discussion in two months, move it to a monthly report.</p>
+<p><strong>Inputs as well as outputs.</strong> Bookings are what everyone cares about, but by the time they move, it's too late to change the quarter. Pipeline created, meetings held, and lead response time move earlier and can be acted on this week.</p>
+<p><strong>Each with one owner.</strong> The owner explains the number when it moves. "Pipeline is up 33% against the four-week average; Maria, why?" If a metric has no owner, nobody explains it, and the meeting speculates.</p>
+<p><strong>Each with a written definition.</strong> The definition sits in an appendix or a linked page. It means nobody spends the meeting asking whether bookings includes renewals.</p>
+<h2>How to run it</h2>
+<p><strong>Send the table before the meeting.</strong> People read it ahead of time. The meeting starts with questions, not with someone reading numbers aloud.</p>
+<p><strong>Discuss exceptions only.</strong> Go down the table. Skip anything normal. Stop on anything that's off plan and off trend, and ask the owner one question: what happened, and does anything need to change?</p>
+<p><strong>End with decisions, written down.</strong> Each discussion ends with an action and an owner, or with an explicit "no action, we'll watch it." Review last week's actions at the start of the next meeting.</p>
+<p><strong>Keep the format stable.</strong> Same metrics, same order, same comparisons, every week. Familiarity is what lets people spot a change in seconds. Change the template quarterly at most, and announce it.</p>
+<p><strong>Protect the time.</strong> Thirty to forty-five minutes. If the review runs longer, there are too many metrics, or the discussion is turning into problem-solving, which belongs in a separate meeting with fewer people.</p>
+<h2>Why they decay, and how to prevent it</h2>
+<p>Reviews grow because adding a metric is easy and removing one feels risky. Someone asks a question once, a slide gets added to answer it, and it never leaves. The defense is a simple rule: every quarter, drop any metric that didn't lead to a discussion or decision. If someone wants it back, they can make the case.</p>
+<p>A weekly review that stays small, compares every number three ways, and ends with decisions is one of the most valuable hours in a company's week. The template is simple. Keeping it simple is the work.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about operating cadence and the metrics that run a business at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
