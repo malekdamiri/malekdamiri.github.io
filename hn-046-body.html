@@ -1,0 +1,52 @@
+<p>A rep's time is the scarcest thing in a sales organization. Pipeline can be generated, leads can be bought, tools can be added. But each rep has a fixed number of hours, and every hour spent on one deal is an hour not spent on another.</p>
+<p>Yet most sales analysis ignores time. Win rates, deal sizes, and cycle lengths get measured carefully. How many hours it took to win, or lose, almost never does. That makes it hard to answer a basic question: which deals are worth a rep's time?</p>
+<p>If your CRM logs activities, and most do, you can estimate it.</p>
+<h2>Getting hours from activity data</h2>
+<p>Most CRMs log calls, meetings, and emails against opportunities, often with durations. Multiply each activity by a typical time (a meeting by its length plus prep, an email by a few minutes, a call by its duration) and sum by opportunity. The result won't be exact. It doesn't need to be. It needs to be consistent across segments, so the comparison is fair.</p>
+<p>I simulated a year of 3,000 opportunities across three segments, with rep hours for each. Enterprise deals are much bigger and take far more time, and they're lost more often. Lost deals take fewer hours than won deals, but they still take hours.</p>
+<h2>Revenue per hour, two ways</h2>
+<pre><code class="language-sql">-- bookings per selling hour, counting the hours spent on deals that were lost
+select segment,
+       count(*) as opps,
+       round(sum(amount) filter (where won)) as bookings,
+       round(sum(rep_hours)) as hours,
+       round(sum(rep_hours) filter (where not won) / sum(rep_hours), 2) as share_of_hours_on_losses,
+       round(sum(amount) filter (where won) / sum(rep_hours) filter (where won)) as per_hour_won_only,
+       round(sum(amount) filter (where won) / sum(rep_hours)) as per_hour_all_in
+from opps
+group by segment
+order by per_hour_all_in desc;</code></pre>
+<pre><code>   segment  opps   bookings   hours  share_of_hours_on_losses  per_hour_won_only  per_hour_all_in
+       SMB  1617  6613200.0 11514.0                      0.56             1294.0            574.0
+Mid-market  1028 13434100.0 25133.0                      0.61             1377.0            535.0
+Enterprise   355 11539000.0 32296.0                      0.71             1221.0            357.0</code></pre>
+<p>Look first at <code>per_hour_won_only</code>: bookings divided by the hours spent on deals that were won. All three segments come out around $1,200 to $1,400 an hour. On that view, it doesn't matter much where reps spend their time.</p>
+<p>Now <code>per_hour_all_in</code>, which counts hours spent on lost deals too. SMB earns $574 per hour of selling time. Enterprise earns $357. The difference is the third column: 71% of enterprise selling hours go into deals that are lost, compared with 56% for SMB.</p>
+<p>The won-only number is the one people intuitively calculate, because they think about the deals they won. The all-in number is the one that reflects how reps actually spend their week.</p>
+<h2>What it doesn't mean</h2>
+<p>It doesn't mean you should stop selling to enterprise. Enterprise customers often renew at higher rates, expand more, and bring strategic value that first-year bookings don't capture. A fuller version of this analysis would use lifetime value instead of first-year bookings, and the ranking could flip.</p>
+<p>It does mean that enterprise selling time has a cost that's easy to underestimate, and that most of it is spent on deals that don't close. That points to a very specific lever.</p>
+<h2>Where the hours go</h2>
+<p>Within a segment, deal size usually matters a lot. Here's mid-market by size band:</p>
+<pre><code class="language-sql">-- the same within mid-market, by deal size band
+select case when amount &lt; 30000 then 'a: under 30k' when amount &lt; 60000 then 'b: 30-60k' else 'c: 60k+' end as size_band,
+       count(*) as opps,
+       round(avg(won::int), 2) as win_rate,
+       round(sum(amount) filter (where won) / sum(rep_hours)) as per_hour_all_in
+from opps
+where segment = 'Mid-market'
+group by 1
+order by 1;</code></pre>
+<pre><code>   size_band  opps  win_rate  per_hour_all_in
+a: under 30k   219      0.25            253.0
+   b: 30-60k   521      0.25            435.0
+     c: 60k+   288      0.26            918.0</code></pre>
+<p>Small mid-market deals win at the same rate as large ones and take nearly as much time, so they earn less than a third as much per hour. In this simulation, hours don't scale with deal size within a segment. That's common in real sales processes: a $20,000 deal and an $80,000 deal often need the same number of meetings.</p>
+<h2>What to do with it</h2>
+<p><strong>Qualify out earlier.</strong> Since most hours on big deals go to losses, the biggest gain is losing faster. A deal that's going to be lost costs much less if it's lost after three meetings instead of ten. Look at hours spent on lost deals by stage: if lost enterprise deals typically consume dozens of hours before being closed out, tighten the criteria for moving past early stages.</p>
+<p><strong>Route small deals differently.</strong> If small deals in a segment take as long as large ones, they may belong with a different team or a lighter sales process: fewer meetings, standard terms, self-serve options.</p>
+<p><strong>Set minimum deal sizes per team.</strong> Revenue per hour gives a basis for where to draw the line between segments, instead of an employee count chosen years ago.</p>
+<p><strong>Plan capacity in hours.</strong> If you know how many hours a won and a lost deal take in each segment, you can plan how many deals a rep can work in a quarter, not just how many they need to close.</p>
+<h2>The point</h2>
+<p>Revenue per selling hour is a rough number built from imperfect activity data. It's still more useful than ignoring time altogether. It shows where hours actually go, and the answer is usually that most of them go to deals that don't close. That's the place to look first.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales productivity and the data behind it at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
