@@ -1,0 +1,53 @@
+<p>The economist Charles Goodhart noticed that whenever a government targeted a particular measure of the money supply, the measure stopped behaving the way it used to. The usual paraphrase is sharper: when a measure becomes a target, it ceases to be a good measure.</p>
+<p>Every CRM is full of examples. A metric works well as a signal of something good. Leadership notices, sets a target, ties a bonus to it. People are smart and want to hit their targets, so they find the cheapest way to move the number. The cheapest way is rarely the thing the number was supposed to signal.</p>
+<p>None of this requires anyone to cheat. It just requires people to respond to incentives, which is what incentives are for.</p>
+<h2>A simple example</h2>
+<p>Sales development reps book meetings for account executives. Meetings booked is a natural metric: more meetings usually means more pipeline. So the company adds a bonus per meeting booked.</p>
+<p>I simulated it. Before the bonus, 20 SDRs book meetings with good-fit prospects, and a bit under half of those meetings become opportunities. With the bonus, the same SDRs keep doing that, and also book meetings with borderline prospects they'd have passed on before, because each meeting now pays.</p>
+<pre><code class="language-python">"""SDRs get a bonus per meeting booked. What happens to meetings, and to what meetings turn into?"""
+import random
+
+random.seed(47)
+
+
+def quarter(bonus_per_meeting):
+    meetings = opps = 0
+    for _ in range(20):                    # 20 SDRs
+        for _ in range(60):                # good-fit conversations each quarter
+            if random.random() &lt; 0.35:
+                meetings += 1
+                opps += random.random() &lt; 0.45
+        # with a per-meeting bonus, SDRs also book borderline prospects they'd normally pass on
+        extra = 30 if bonus_per_meeting else 0
+        for _ in range(extra):
+            if random.random() &lt; 0.6:
+                meetings += 1
+                opps += random.random() &lt; 0.06
+    return meetings, opps
+
+
+for label, bonus in (("before the bonus", False), ("with the bonus", True)):
+    m, o = quarter(bonus)
+    print(f"{label:17s} meetings {m:4d}  opportunities {o:4d}  meeting-to-opp {o / m:5.1%}")</code></pre>
+<pre><code>before the bonus  meetings  424  opportunities  185  meeting-to-opp 43.6%
+with the bonus    meetings  790  opportunities  219  meeting-to-opp 27.7%</code></pre>
+<p>Meetings nearly doubled. The bonus looks like a huge success on the metric it targeted. Opportunities rose by 18%, which is real. But account executives sat through 366 extra meetings to get 34 extra opportunities, about 11 meetings for each one. Those hours came from somewhere, probably from working the opportunities they already had.</p>
+<p>The metric didn't lie. It measured exactly what it measured. It just stopped measuring what it used to stand for.</p>
+<h2>Where it shows up in revenue teams</h2>
+<p><strong>Activities logged.</strong> Calls and emails per day become a target, and reps log more calls and send more emails. Some of them are short, low-effort, or automated. Activity goes up; conversations don't.</p>
+<p><strong>Pipeline created.</strong> Pipeline targets lead to opportunities created early, with optimistic amounts. Pipeline goes up; win rate goes down.</p>
+<p><strong>Stage progression.</strong> If managers reward deals moving forward, deals move forward whether or not the buyer has. Stage-based forecasts get worse.</p>
+<p><strong>Forecast accuracy.</strong> Reps graded on hitting their forecast learn to forecast low. Accuracy improves, and the forecast becomes less useful.</p>
+<p><strong>Customer health scores.</strong> If customer success is measured on the share of green accounts, inputs to the score get adjusted, and green stops meaning safe.</p>
+<p><strong>Response time.</strong> Measure time to first touch, and the first touch becomes a quick, generic email so the clock stops.</p>
+<h2>Designing metrics that resist it</h2>
+<p>You can't make a metric game-proof. You can make gaming expensive and visible.</p>
+<p><strong>Pair every target with a quality check.</strong> Meetings booked with meeting-to-opportunity rate. Pipeline created with win rate on that pipeline. Activities with conversations held. If the target rises and the paired metric falls, you'll see it.</p>
+<p><strong>Reward outcomes further down the funnel.</strong> Pay SDRs on opportunities accepted by account executives, or on pipeline that reaches a later stage, rather than on meetings. It's slower and noisier, but it's much closer to what you want.</p>
+<p><strong>Let the next person in line accept or reject.</strong> When the receiving team decides whether a handoff counts, low-quality handoffs stop paying.</p>
+<p><strong>Watch for sudden improvements.</strong> A metric that jumps right after it becomes a target deserves a look. Real improvements are usually gradual. Gaming is usually fast.</p>
+<p><strong>Change targets occasionally.</strong> A metric that's been a target for years has been thoroughly optimized. Rotating which metric carries the bonus resets some of the gaming, at the cost of some confusion.</p>
+<p><strong>Keep some metrics as signals only.</strong> Not every number on the dashboard needs a target. Metrics that nobody is paid on stay honest longer, which makes them more useful for spotting what's really happening.</p>
+<h2>The point</h2>
+<p>Goodhart's law isn't a reason to stop measuring. It's a reason to remember that every metric is a stand-in for something you actually care about, and that the moment you pay people to move the stand-in, the link to the real thing gets weaker. Measure what you care about as directly as you can, pair targets with checks, and pay close attention to any number that suddenly gets much better.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about metrics, incentives, and how they interact at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
