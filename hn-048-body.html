@@ -1,0 +1,46 @@
+<p>Activity metrics are the easiest numbers in sales to collect. Calls made, emails sent, sequences enrolled: the CRM and the dialer count them automatically, every rep's numbers are on a dashboard, and managers can see who's working. So activity targets are everywhere. A hundred calls a day. Fifty emails. A set number of new contacts in sequences each week.</p>
+<p>The trouble is that activity measures effort, not effectiveness. Two reps can make the same number of calls and get very different results, because one researched who to call and what to say, and the other dialed down a list. An activity target rewards the second rep exactly as much as the first, and if anything encourages the first to cut research to hit the number.</p>
+<h2>Does more activity mean more pipeline?</h2>
+<p>I simulated a quarter for 30 reps. Each has a volume (how many calls and emails they make) and a quality (how well they target and how good their conversations are). The two are independent: some reps do lots of everything, some do a little very well. More calls still help, but with diminishing returns, because the best prospects get called first.</p>
+<pre><code class="language-sql">-- does more activity mean more pipeline? correlation across reps
+select round(corr(calls + emails, pipeline), 2) as activity_vs_pipeline,
+       round(corr(meetings, pipeline), 2) as meetings_vs_pipeline,
+       round(corr(1000.0 * meetings / calls, pipeline), 2) as meetings_per_1000_calls_vs_pipeline
+from reps;</code></pre>
+<pre><code> activity_vs_pipeline  meetings_vs_pipeline  meetings_per_1000_calls_vs_pipeline
+                 0.38                  0.84                                 0.58</code></pre>
+<p>Activity volume has a weak relationship with pipeline: a correlation of 0.38. Meetings held are much more closely linked, at 0.84. And meetings per thousand calls, a measure of how effective each call is, has a stronger link to pipeline than raw activity volume does.</p>
+<p>Here's what that looks like rep by rep:</p>
+<pre><code class="language-sql">-- top five reps by activity, and top five by pipeline
+select 'most activity' as ranking, rep, calls + emails as activities,
+       round(1000.0 * meetings / calls, 1) as meetings_per_1000_calls, round(pipeline) as pipeline
+from (select * from reps order by calls + emails desc limit 5)
+union all
+select 'most pipeline', rep, calls + emails, round(1000.0 * meetings / calls, 1), round(pipeline)
+from (select * from reps order by pipeline desc limit 5);</code></pre>
+<pre><code>      ranking rep  activities  meetings_per_1000_calls  pipeline
+most activity R07        4548                     34.1 1023900.0
+most activity R21        3781                     40.1  449300.0
+most activity R19        3646                     26.3  368500.0
+most activity R24        3501                     15.9  175900.0
+most activity R15        3392                     23.8  274900.0
+most pipeline R26        2567                     44.2 1093300.0
+most pipeline R27        2455                     51.9 1080600.0
+most pipeline R07        4548                     34.1 1023900.0
+most pipeline R09        2894                     52.3  843600.0
+most pipeline R20        2669                     34.0  808900.0</code></pre>
+<p>Only one rep, R07, appears on both lists. The other four most active reps produced a fraction of the pipeline of the top producers. R24 is fourth in activity and near the bottom in results, with about 16 meetings per thousand calls. The top producers are mostly mid-pack on volume and high on effectiveness.</p>
+<p>An activity leaderboard would praise R24 and question R27. That's backwards.</p>
+<h2>Outcome per activity</h2>
+<p>The fix is to measure activities by what they produce:</p>
+<ul><li><strong>Meetings per hundred calls or per thousand emails.</strong> How often outreach turns into a real conversation.</li><li><strong>Opportunities per meeting.</strong> How often a conversation turns into a real deal.</li><li><strong>Pipeline per opportunity.</strong> Whether the deals are the right size.</li></ul>
+<p>Each is a ratio, and each points to a different skill. A rep with lots of calls and few meetings needs help with targeting or messaging. A rep with many meetings and few opportunities needs help qualifying or running discovery. A rep with good conversion and small deals may be prospecting into the wrong accounts.</p>
+<h2>Keep counting activity, but not as a target</h2>
+<p>Activity data is still useful.</p>
+<p><strong>For coaching.</strong> Activity is the input managers can see quickly. A rep whose volume suddenly drops may be struggling with something, and that's worth a conversation.</p>
+<p><strong>For new reps.</strong> Before a new rep has enough results to measure conversion, activity is the best early signal that they're ramping. Use it for the first couple of months, then switch to outcomes.</p>
+<p><strong>For capacity.</strong> Knowing how many calls it takes to produce a meeting tells you how much outreach a pipeline target needs.</p>
+<p>What it shouldn't be is a target in its own right. Once activity is the goal, reps learn to produce activity, and the dashboard fills with numbers that measure very little.</p>
+<h2>A simple dashboard change</h2>
+<p>Next to every activity count, show the ratio that follows from it: calls next to meetings per hundred calls, meetings next to opportunities per meeting. Sort the team by pipeline, not by activity. That one change shifts the conversation in pipeline reviews from "are you working hard?" to "is what you're doing working?", which is the question that actually helps.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about sales productivity and metrics that measure the right thing at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
