@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data contracts between your CRM and your warehouse | Malek Damiri</title>
+<meta name="description" content="Malek Damiri on the short written agreement, and the tests behind it, that stop CRM changes from silently breaking revenue reporting.">
+<meta name="author" content="Malek Damiri">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://malekdamiri.com/writing/data-contracts-between-crm-and-warehouse/">
+<meta name="theme-color" content="#fcfbf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131211" media="(prefers-color-scheme: dark)">
+<meta property="og:site_name" content="Malek Damiri">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Data contracts between your CRM and your warehouse | Malek Damiri">
+<meta property="og:description" content="Malek Damiri on the short written agreement, and the tests behind it, that stop CRM changes from silently breaking revenue reporting.">
+<meta property="og:url" content="https://malekdamiri.com/writing/data-contracts-between-crm-and-warehouse/">
+<meta property="og:image" content="https://malekdamiri.com/img/malek-damiri-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="Malek Damiri">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="Malek Damiri">
+<meta property="article:author" content="Malek Damiri">
+<meta property="article:published_time" content="2026-12-23">
+<link rel="alternate" type="application/rss+xml" title="Malek Damiri: writing" href="/feed.xml">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css?v=20261003f">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://malekdamiri.com/#website","url":"https://malekdamiri.com/","name":"Malek Damiri","inLanguage":"en-US","publisher":{"@id":"https://malekdamiri.com/#person"}},{"@type":"BlogPosting","@id":"https://malekdamiri.com/writing/data-contracts-between-crm-and-warehouse/#post","mainEntityOfPage":"https://malekdamiri.com/writing/data-contracts-between-crm-and-warehouse/","url":"https://malekdamiri.com/writing/data-contracts-between-crm-and-warehouse/","headline":"Data contracts between your CRM and your warehouse","description":"Malek Damiri on the short written agreement, and the tests behind it, that stop CRM changes from silently breaking revenue reporting.","author":{"@type":"Person","@id":"https://malekdamiri.com/#person","name":"Malek Damiri","url":"https://malekdamiri.com/"},"publisher":{"@id":"https://malekdamiri.com/#person"},"image":{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-og","url":"https://malekdamiri.com/img/malek-damiri-og.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri-og.jpg","width":1200,"height":630,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, revenue operations and analytics, Atlanta, Georgia.","about":{"@id":"https://malekdamiri.com/#person"}},"inLanguage":"en-US","articleSection":"Systems","datePublished":"2026-12-23","dateModified":"2026-12-23","isPartOf":{"@type":"Blog","@id":"https://malekdamiri.com/writing/#blog","name":"Writing by Malek Damiri","url":"https://malekdamiri.com/writing/"}},{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-headshot","url":"https://malekdamiri.com/img/malek-damiri-headshot.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri-headshot.jpg","width":768,"height":1024,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, Head of Revenue Operations.","about":{"@id":"https://malekdamiri.com/#person"}},{"@type":"Person","@id":"https://malekdamiri.com/#person","name":"Malek Damiri","givenName":"Malek","familyName":"Damiri","url":"https://malekdamiri.com/","jobTitle":"Head of Revenue Operations","description":"Malek Damiri is Head of Revenue Operations, based in Atlanta, Georgia. Revenue analytics, executive reporting, and the data infrastructure behind them.","homeLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Atlanta","addressRegion":"GA","addressCountry":"US"}},"knowsAbout":["Revenue operations","Revenue analytics","Sales operations","Go-to-market strategy","Data analytics","SQL","Snowflake","Python"],"sameAs":["https://www.linkedin.com/in/malekdamiri/","https://malekdamiri.org/","https://github.com/malekdamiri","https://www.goodreads.com/malekdamiri","https://www.pinterest.com/malek_damiri/","https://soundcloud.com/malek-damiri","https://www.pinterest.com/malekdamiri43/","https://www.youtube.com/@malek.damiri","https://speakerdeck.com/malekdamiri","https://malekdamiri.blogspot.com/","https://www.flickr.com/photos/128322174@N02/","https://x.com/malekdamiri","https://www.facebook.com/profile.php?id=61594796627442","https://medium.com/@malekdamiri43","https://hackernoon.com/u/malekdamiri","https://malekdamiri.hashnode.dev/","https://www.reddit.com/user/malek_damiri/","https://www.tiktok.com/@malek_damiri","https://dev.to/malek_damiri_68c6fecee5b7","https://www.pinterest.com/malekdamiri43/malek-damiri/"],"image":{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-portrait","url":"https://malekdamiri.com/img/malek-damiri.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri.jpg","width":640,"height":640,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, Head of Revenue Operations.","about":{"@id":"https://malekdamiri.com/#person"}}}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="/">Malek Damiri</a>
+<nav class="site-nav" aria-label="Main">
+<a href="/about/">About</a>
+<a href="/work/">Work</a>
+<a href="/writing/" aria-current="page">Writing</a>
+<a href="/outside-work/">Outside work</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="wrap">
+<article>
+<p class="eyebrow"><a href="/writing/">Writing</a></p>
+<h1 class="page-title">Data contracts between your CRM and your warehouse</h1>
+<div class="byline">
+<a class="byline-photo" href="/about/" tabindex="-1" aria-hidden="true"><img src="/img/malek-damiri-headshot.jpg" alt="Malek Damiri" width="768" height="1024" class="avatar" decoding="async"></a>
+<p class="post-meta">By <a href="/about/" rel="author">Malek Damiri</a><span class="role">Head of Revenue Operations</span></p>
+</div>
+<p>Most revenue reporting problems I have been asked to fix were not reporting problems. The dashboard was fine. The SQL was fine. Somewhere upstream, someone renamed a CRM field, added a picklist value, or changed a validation rule, and nobody downstream knew until an executive asked why a number looked strange. The fix was always fast. Finding it was not.</p>
+<p>A data contract is a simple idea that prevents most of this: a written agreement between the people who own a source system and the people who depend on its data. It says which fields downstream reporting relies on, what values they can hold, and what has to happen before any of that changes. It is less a technical artifact than a habit of telling each other things.</p>
+<h2>Why the CRM is the usual culprit</h2>
+<p>CRMs are designed to be changed by administrators, often quickly and without code. That is a feature. Sales leadership wants a new stage or a new field before next week’s pipeline review, and a good admin can deliver it in an afternoon. The cost is that the CRM changes far more often than the warehouse models built on top of it, and the people making those changes rarely see the queries that will break.</p>
+<p>Common examples are almost boring: a stage renamed from “Negotiation” to “Contracting,” a new opportunity type that a revenue model silently drops because it filters on a fixed list, a currency field that starts storing local amounts instead of converted ones, or a required field that becomes optional and starts arriving empty.</p>
+<h2>What goes in the contract</h2>
+<p>Keep it short enough that someone will actually read it. For each source object that reporting depends on, I write down:</p>
+<ul>
+<li><strong>The fields that matter.</strong> Not every field, just the ones a revenue model, dashboard, or commission calculation reads.</li>
+<li><strong>Allowed values.</strong> For picklists, the full list, and what each value means. For amounts, the currency and whether tax or discounts are included.</li>
+<li><strong>Required or optional.</strong> And what a blank value should be taken to mean.</li>
+<li><strong>Owners on both sides.</strong> One person who approves changes in the source system and one who owns the downstream models.</li>
+<li><strong>The change process.</strong> How much notice is needed for a rename, a new value, or a retired field, and where that notice is posted.</li>
+</ul>
+<p>That is the whole document. A single page per object is usually enough, kept in the same place as the metric dictionary so definitions and sources live together.</p>
+<h2>Back the agreement with tests</h2>
+<p>A written contract will be forgotten the week someone is in a hurry, so back it with automated checks that run every time the data loads. The checks do not need to be clever. They need to fail loudly when the source no longer matches what the contract says:</p>
+<pre><code>-- Fail if the CRM sends a stage the models don't know about
+select stage_name, count(*) as rows_affected
+from raw_crm.opportunities
+where stage_name not in (select stage_name from ref.opportunity_stages)
+group by stage_name;
+
+-- Fail if a required field starts arriving empty
+select count(*) as missing_close_dates
+from raw_crm.opportunities
+where is_closed = true
+  and close_date is null;</code></pre>
+<p>If either query returns rows, the load should stop or at least alert the owners named in the contract. The goal is to learn about a change from a test at 6 a.m. rather than from a confused message in a leadership channel at 4 p.m.</p>
+<h2>Make the easy path the safe path</h2>
+<p>The contract only works if following it is easier than going around it. A few things help. Give CRM admins a short checklist for changes that touch contracted fields, and put it where they already work. Agree that adding a new picklist value is cheap and needs only a heads-up, while renaming or removing one needs a few days’ notice. And when the data team gets a heads-up, respond quickly, so the admin who gave it sees the benefit and does it again.</p>
+<p>None of this requires a new tool. It requires two teams agreeing that the CRM is not only a sales system but also the first step of the company’s revenue reporting, and treating changes to it with the care that implies. Once that agreement is written down, the strange number on the executive slide becomes a lot rarer.</p>
+<p><em>Opinions are my own, not my employer’s.</em></p>
+<nav class="related" aria-label="Related writing">
+<h2>Related</h2>
+<ul class="rows posts">
+<li><a class="label" href="/writing/how-to-audit-a-revenue-dashboard/">How to audit a revenue dashboard before executives use it</a></li>
+<li><a class="label" href="/writing/revops-metric-dictionary/">The RevOps metric dictionary: definitions, owners, and source-of-truth rules</a></li>
+<li><a class="label" href="/writing/snowflake-sql-patterns-for-revenue-reporting/">Snowflake SQL patterns for revenue reporting</a></li>
+</ul>
+</nav>
+<p class="post-footer">Written by <a href="/about/">Malek Damiri</a>, Head of Revenue Operations. <a href="/writing/">More writing</a>.</p>
+</article>
+</div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<span>&copy; 2026 Malek Damiri · Atlanta, Georgia</span>
+<span><a href="/photos/">Photos</a> · <a href="/links/">Profiles</a> · <a href="https://www.linkedin.com/in/malekdamiri/" rel="me noopener">LinkedIn</a> · <a href="https://malekdamiri.org/about/" rel="me noopener">malekdamiri.org</a> · <a href="https://www.pinterest.com/malekdamiri43/malek-damiri/" rel="me noopener">Pinterest</a> · <a href="https://www.flickr.com/photos/128322174@N02/" rel="me noopener">Flickr</a> · <a href="https://hackernoon.com/u/malekdamiri" rel="me noopener">HackerNoon</a></span>
+</div>
+</footer>
+</body>
+</html>

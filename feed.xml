@@ -7,6 +7,34 @@
     <language>en-us</language>
     <atom:link href="https://malekdamiri.com/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>What counts as an active customer? Write it down before you count</title>
+      <link>https://malekdamiri.com/writing/what-counts-as-an-active-customer/</link>
+      <guid isPermaLink="true">https://malekdamiri.com/writing/what-counts-as-an-active-customer/</guid>
+      <description>Malek Damiri on defining an active customer: the qualifying action, the window, the edge cases, and a query two analysts can both reproduce.</description>
+      <dc:creator>Malek Damiri</dc:creator>
+    </item>
+    <item>
+      <title>Data contracts between your CRM and your warehouse</title>
+      <link>https://malekdamiri.com/writing/data-contracts-between-crm-and-warehouse/</link>
+      <guid isPermaLink="true">https://malekdamiri.com/writing/data-contracts-between-crm-and-warehouse/</guid>
+      <description>Malek Damiri on the short written agreement, and the tests behind it, that stop CRM changes from silently breaking revenue reporting.</description>
+      <dc:creator>Malek Damiri</dc:creator>
+    </item>
+    <item>
+      <title>Writing SQL someone else can maintain</title>
+      <link>https://malekdamiri.com/writing/writing-sql-someone-else-can-maintain/</link>
+      <guid isPermaLink="true">https://malekdamiri.com/writing/writing-sql-someone-else-can-maintain/</guid>
+      <description>Malek Damiri on the SQL habits that keep revenue queries readable: named steps, comments that explain why, explicit grain, and shared logic.</description>
+      <dc:creator>Malek Damiri</dc:creator>
+    </item>
+    <item>
+      <title>Fee tiers: measuring what volume discounts actually cost</title>
+      <link>https://malekdamiri.com/writing/what-volume-discount-tiers-actually-cost/</link>
+      <guid isPermaLink="true">https://malekdamiri.com/writing/what-volume-discount-tiers-actually-cost/</guid>
+      <description>Malek Damiri on measuring volume discount tiers: effective rate, the revenue each tier gives away, what it bought, and tier drift.</description>
+      <dc:creator>Malek Damiri</dc:creator>
+    </item>
+    <item>
       <title>A year-end checklist for revenue operations</title>
       <link>https://malekdamiri.com/writing/year-end-revenue-operations-checklist/</link>
       <guid isPermaLink="true">https://malekdamiri.com/writing/year-end-revenue-operations-checklist/</guid>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What counts as an active customer? Write it down before you count | Malek Damiri</title>
+<meta name="description" content="Malek Damiri on defining an active customer: the qualifying action, the window, the edge cases, and a query two analysts can both reproduce.">
+<meta name="author" content="Malek Damiri">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://malekdamiri.com/writing/what-counts-as-an-active-customer/">
+<meta name="theme-color" content="#fcfbf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131211" media="(prefers-color-scheme: dark)">
+<meta property="og:site_name" content="Malek Damiri">
+<meta property="og:type" content="article">
+<meta property="og:title" content="What counts as an active customer? Write it down before you count | Malek Damiri">
+<meta property="og:description" content="Malek Damiri on defining an active customer: the qualifying action, the window, the edge cases, and a query two analysts can both reproduce.">
+<meta property="og:url" content="https://malekdamiri.com/writing/what-counts-as-an-active-customer/">
+<meta property="og:image" content="https://malekdamiri.com/img/malek-damiri-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="Malek Damiri">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="Malek Damiri">
+<meta property="article:author" content="Malek Damiri">
+<meta property="article:published_time" content="2026-12-23">
+<link rel="alternate" type="application/rss+xml" title="Malek Damiri: writing" href="/feed.xml">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css?v=20261003f">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://malekdamiri.com/#website","url":"https://malekdamiri.com/","name":"Malek Damiri","inLanguage":"en-US","publisher":{"@id":"https://malekdamiri.com/#person"}},{"@type":"BlogPosting","@id":"https://malekdamiri.com/writing/what-counts-as-an-active-customer/#post","mainEntityOfPage":"https://malekdamiri.com/writing/what-counts-as-an-active-customer/","url":"https://malekdamiri.com/writing/what-counts-as-an-active-customer/","headline":"What counts as an active customer? Write it down before you count","description":"Malek Damiri on defining an active customer: the qualifying action, the window, the edge cases, and a query two analysts can both reproduce.","author":{"@type":"Person","@id":"https://malekdamiri.com/#person","name":"Malek Damiri","url":"https://malekdamiri.com/"},"publisher":{"@id":"https://malekdamiri.com/#person"},"image":{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-og","url":"https://malekdamiri.com/img/malek-damiri-og.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri-og.jpg","width":1200,"height":630,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, revenue operations and analytics, Atlanta, Georgia.","about":{"@id":"https://malekdamiri.com/#person"}},"inLanguage":"en-US","articleSection":"Analysis","datePublished":"2026-12-23","dateModified":"2026-12-23","isPartOf":{"@type":"Blog","@id":"https://malekdamiri.com/writing/#blog","name":"Writing by Malek Damiri","url":"https://malekdamiri.com/writing/"}},{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-headshot","url":"https://malekdamiri.com/img/malek-damiri-headshot.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri-headshot.jpg","width":768,"height":1024,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, Head of Revenue Operations.","about":{"@id":"https://malekdamiri.com/#person"}},{"@type":"Person","@id":"https://malekdamiri.com/#person","name":"Malek Damiri","givenName":"Malek","familyName":"Damiri","url":"https://malekdamiri.com/","jobTitle":"Head of Revenue Operations","description":"Malek Damiri is Head of Revenue Operations, based in Atlanta, Georgia. Revenue analytics, executive reporting, and the data infrastructure behind them.","homeLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Atlanta","addressRegion":"GA","addressCountry":"US"}},"knowsAbout":["Revenue operations","Revenue analytics","Sales operations","Go-to-market strategy","Data analytics","SQL","Snowflake","Python"],"sameAs":["https://www.linkedin.com/in/malekdamiri/","https://malekdamiri.org/","https://github.com/malekdamiri","https://www.goodreads.com/malekdamiri","https://www.pinterest.com/malek_damiri/","https://soundcloud.com/malek-damiri","https://www.pinterest.com/malekdamiri43/","https://www.youtube.com/@malek.damiri","https://speakerdeck.com/malekdamiri","https://malekdamiri.blogspot.com/","https://www.flickr.com/photos/128322174@N02/","https://x.com/malekdamiri","https://www.facebook.com/profile.php?id=61594796627442","https://medium.com/@malekdamiri43","https://hackernoon.com/u/malekdamiri","https://malekdamiri.hashnode.dev/","https://www.reddit.com/user/malek_damiri/","https://www.tiktok.com/@malek_damiri","https://dev.to/malek_damiri_68c6fecee5b7","https://www.pinterest.com/malekdamiri43/malek-damiri/"],"image":{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-portrait","url":"https://malekdamiri.com/img/malek-damiri.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri.jpg","width":640,"height":640,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, Head of Revenue Operations.","about":{"@id":"https://malekdamiri.com/#person"}}}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="/">Malek Damiri</a>
+<nav class="site-nav" aria-label="Main">
+<a href="/about/">About</a>
+<a href="/work/">Work</a>
+<a href="/writing/" aria-current="page">Writing</a>
+<a href="/outside-work/">Outside work</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="wrap">
+<article>
+<p class="eyebrow"><a href="/writing/">Writing</a></p>
+<h1 class="page-title">What counts as an active customer? Write it down before you count</h1>
+<div class="byline">
+<a class="byline-photo" href="/about/" tabindex="-1" aria-hidden="true"><img src="/img/malek-damiri-headshot.jpg" alt="Malek Damiri" width="768" height="1024" class="avatar" decoding="async"></a>
+<p class="post-meta">By <a href="/about/" rel="author">Malek Damiri</a><span class="role">Head of Revenue Operations</span></p>
+</div>
+<p>Ask five teams how many active customers the business has and you will usually get five numbers. Sales counts accounts with an open contract. Finance counts accounts that paid an invoice this quarter. Product counts anyone who logged in during the last thirty days. Support counts anyone who opened a ticket. None of them is wrong. They are answering different questions with the same word.</p>
+<p>The trouble starts when one of those numbers lands on an executive slide without its definition. Someone compares it with last quarter’s number, which came from a different team, and a perfectly ordinary quarter suddenly looks like a collapse or a breakout. I have seen more time lost to arguing about “active” than to almost any other metric, mostly because nobody wrote down what it meant before they started counting.</p>
+<h2>Decide what activity means for this business</h2>
+<p>An active customer is a customer who did the thing that makes the business money, recently enough that you expect them to do it again. That sentence has two parts, and both need a decision.</p>
+<p>The first part is the qualifying action. For a subscription product it might be a paid, unexpired contract. For a marketplace or a trading business it is usually a transaction, not a login, because a login that never turns into a transaction is interest, not revenue. Pick the action that sits closest to revenue and say so in writing. If you also want to track logins, give them a different name, such as engaged users, so the two never get mixed.</p>
+<p>The second part is the window. Thirty days, ninety days, and twelve months all have a place, and the right one depends on how often a healthy customer naturally acts. A customer who buys once a quarter will look inactive under a thirty-day rule most of the time. Look at the gaps between transactions for customers you know are healthy, and choose a window that covers most of those gaps. Then write the window into the metric’s name: “90-day active customers” is harder to misuse than “active customers.”</p>
+<h2>Handle the edge cases on purpose</h2>
+<p>Every definition has edges, and the edges are where the numbers drift. Settle these before you publish anything:</p>
+<ul>
+<li><strong>Test and internal accounts.</strong> Exclude them by a flag, not by a list of names someone keeps in their head.</li>
+<li><strong>Refunds and reversals.</strong> Decide whether a transaction that was fully reversed still counts as activity. Usually it should not.</li>
+<li><strong>Parent and child accounts.</strong> Decide whether you are counting legal entities, billing accounts, or users. Mixing levels is the fastest way to double count.</li>
+<li><strong>Minimum size.</strong> If a one-dollar transaction makes a customer active, say so. If it should not, set a floor and say what it is.</li>
+<li><strong>Reactivations.</strong> A customer who goes quiet for six months and comes back is not a new customer. Track them as reactivated so growth figures stay honest.</li>
+</ul>
+<h2>Write it so a query can follow it</h2>
+<p>A definition is finished when two analysts can write the query separately and get the same number. That usually means the definition names the table, the date field, the filters, and the window. Something like this is enough to remove most of the ambiguity:</p>
+<pre><code>-- 90-day active customers as of a given date
+select count(distinct t.customer_id) as active_customers_90d
+from transactions t
+join customers c on c.customer_id = t.customer_id
+where t.status = 'settled'
+  and t.net_amount &gt; 0
+  and c.is_internal = false
+  and t.settled_at &gt;= dateadd(day, -90, :as_of_date)
+  and t.settled_at &lt;  :as_of_date;</code></pre>
+<p>The query is not the point. The point is that every choice in it, settled rather than created, net rather than gross, the internal flag, the window, is visible and can be challenged. Put the query next to the definition in your metric dictionary so nobody has to reverse engineer it from a dashboard.</p>
+<h2>Report the movement, not just the total</h2>
+<p>A single active customer count hides most of what matters. The same total can come from a stable base or from heavy churn masked by heavy acquisition. Once the definition is agreed, report the bridge from one period to the next: customers at the start, plus new, plus reactivated, minus those who went inactive, equals customers at the end. That bridge is where the real conversation happens, because it tells you whether the business is keeping the customers it already has.</p>
+<p>Defining an active customer is unglamorous work. It is also the foundation for retention, revenue per customer, and nearly every growth metric built on top. Get the word pinned down first, and the arguments that follow can be about the business instead of about the spreadsheet.</p>
+<p><em>Opinions are my own, not my employer’s.</em></p>
+<nav class="related" aria-label="Related writing">
+<h2>Related</h2>
+<ul class="rows posts">
+<li><a class="label" href="/writing/revops-metric-dictionary/">The RevOps metric dictionary: definitions, owners, and source-of-truth rules</a></li>
+<li><a class="label" href="/writing/your-average-customer-does-not-exist/">Your average customer doesn’t exist</a></li>
+<li><a class="label" href="/writing/how-to-define-revenue-metrics-finance-and-sales-accept/">How to define revenue metrics that finance and sales both accept</a></li>
+</ul>
+</nav>
+<p class="post-footer">Written by <a href="/about/">Malek Damiri</a>, Head of Revenue Operations. <a href="/writing/">More writing</a>.</p>
+</article>
+</div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<span>&copy; 2026 Malek Damiri · Atlanta, Georgia</span>
+<span><a href="/photos/">Photos</a> · <a href="/links/">Profiles</a> · <a href="https://www.linkedin.com/in/malekdamiri/" rel="me noopener">LinkedIn</a> · <a href="https://malekdamiri.org/about/" rel="me noopener">malekdamiri.org</a> · <a href="https://www.pinterest.com/malekdamiri43/malek-damiri/" rel="me noopener">Pinterest</a> · <a href="https://www.flickr.com/photos/128322174@N02/" rel="me noopener">Flickr</a> · <a href="https://hackernoon.com/u/malekdamiri" rel="me noopener">HackerNoon</a></span>
+</div>
+</footer>
+</body>
+</html>

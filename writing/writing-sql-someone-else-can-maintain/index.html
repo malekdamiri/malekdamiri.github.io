@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing SQL someone else can maintain | Malek Damiri</title>
+<meta name="description" content="Malek Damiri on the SQL habits that keep revenue queries readable: named steps, comments that explain why, explicit grain, and shared logic.">
+<meta name="author" content="Malek Damiri">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://malekdamiri.com/writing/writing-sql-someone-else-can-maintain/">
+<meta name="theme-color" content="#fcfbf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131211" media="(prefers-color-scheme: dark)">
+<meta property="og:site_name" content="Malek Damiri">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Writing SQL someone else can maintain | Malek Damiri">
+<meta property="og:description" content="Malek Damiri on the SQL habits that keep revenue queries readable: named steps, comments that explain why, explicit grain, and shared logic.">
+<meta property="og:url" content="https://malekdamiri.com/writing/writing-sql-someone-else-can-maintain/">
+<meta property="og:image" content="https://malekdamiri.com/img/malek-damiri-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="Malek Damiri">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="Malek Damiri">
+<meta property="article:author" content="Malek Damiri">
+<meta property="article:published_time" content="2026-12-23">
+<link rel="alternate" type="application/rss+xml" title="Malek Damiri: writing" href="/feed.xml">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css?v=20261003f">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://malekdamiri.com/#website","url":"https://malekdamiri.com/","name":"Malek Damiri","inLanguage":"en-US","publisher":{"@id":"https://malekdamiri.com/#person"}},{"@type":"BlogPosting","@id":"https://malekdamiri.com/writing/writing-sql-someone-else-can-maintain/#post","mainEntityOfPage":"https://malekdamiri.com/writing/writing-sql-someone-else-can-maintain/","url":"https://malekdamiri.com/writing/writing-sql-someone-else-can-maintain/","headline":"Writing SQL someone else can maintain","description":"Malek Damiri on the SQL habits that keep revenue queries readable: named steps, comments that explain why, explicit grain, and shared logic.","author":{"@type":"Person","@id":"https://malekdamiri.com/#person","name":"Malek Damiri","url":"https://malekdamiri.com/"},"publisher":{"@id":"https://malekdamiri.com/#person"},"image":{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-og","url":"https://malekdamiri.com/img/malek-damiri-og.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri-og.jpg","width":1200,"height":630,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, revenue operations and analytics, Atlanta, Georgia.","about":{"@id":"https://malekdamiri.com/#person"}},"inLanguage":"en-US","articleSection":"Systems","datePublished":"2026-12-23","dateModified":"2026-12-23","isPartOf":{"@type":"Blog","@id":"https://malekdamiri.com/writing/#blog","name":"Writing by Malek Damiri","url":"https://malekdamiri.com/writing/"}},{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-headshot","url":"https://malekdamiri.com/img/malek-damiri-headshot.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri-headshot.jpg","width":768,"height":1024,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, Head of Revenue Operations.","about":{"@id":"https://malekdamiri.com/#person"}},{"@type":"Person","@id":"https://malekdamiri.com/#person","name":"Malek Damiri","givenName":"Malek","familyName":"Damiri","url":"https://malekdamiri.com/","jobTitle":"Head of Revenue Operations","description":"Malek Damiri is Head of Revenue Operations, based in Atlanta, Georgia. Revenue analytics, executive reporting, and the data infrastructure behind them.","homeLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Atlanta","addressRegion":"GA","addressCountry":"US"}},"knowsAbout":["Revenue operations","Revenue analytics","Sales operations","Go-to-market strategy","Data analytics","SQL","Snowflake","Python"],"sameAs":["https://www.linkedin.com/in/malekdamiri/","https://malekdamiri.org/","https://github.com/malekdamiri","https://www.goodreads.com/malekdamiri","https://www.pinterest.com/malek_damiri/","https://soundcloud.com/malek-damiri","https://www.pinterest.com/malekdamiri43/","https://www.youtube.com/@malek.damiri","https://speakerdeck.com/malekdamiri","https://malekdamiri.blogspot.com/","https://www.flickr.com/photos/128322174@N02/","https://x.com/malekdamiri","https://www.facebook.com/profile.php?id=61594796627442","https://medium.com/@malekdamiri43","https://hackernoon.com/u/malekdamiri","https://malekdamiri.hashnode.dev/","https://www.reddit.com/user/malek_damiri/","https://www.tiktok.com/@malek_damiri","https://dev.to/malek_damiri_68c6fecee5b7","https://www.pinterest.com/malekdamiri43/malek-damiri/"],"image":{"@type":"ImageObject","@id":"https://malekdamiri.com/#image-portrait","url":"https://malekdamiri.com/img/malek-damiri.jpg","contentUrl":"https://malekdamiri.com/img/malek-damiri.jpg","width":640,"height":640,"encodingFormat":"image/jpeg","name":"Malek Damiri","caption":"Malek Damiri, Head of Revenue Operations.","about":{"@id":"https://malekdamiri.com/#person"}}}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="/">Malek Damiri</a>
+<nav class="site-nav" aria-label="Main">
+<a href="/about/">About</a>
+<a href="/work/">Work</a>
+<a href="/writing/" aria-current="page">Writing</a>
+<a href="/outside-work/">Outside work</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="wrap">
+<article>
+<p class="eyebrow"><a href="/writing/">Writing</a></p>
+<h1 class="page-title">Writing SQL someone else can maintain</h1>
+<div class="byline">
+<a class="byline-photo" href="/about/" tabindex="-1" aria-hidden="true"><img src="/img/malek-damiri-headshot.jpg" alt="Malek Damiri" width="768" height="1024" class="avatar" decoding="async"></a>
+<p class="post-meta">By <a href="/about/" rel="author">Malek Damiri</a><span class="role">Head of Revenue Operations</span></p>
+</div>
+<p>The first SQL I wrote at work was correct and almost impossible to read. It produced the right numbers, and six months later I could not explain how. Nobody else could either, which meant every change request came back to me. Most analysts in operations roles go through this, especially those of us who taught ourselves. The query works, so it ships, and the cost shows up later.</p>
+<p>Maintainable SQL is not about style for its own sake. A query that someone else can read, check, and change safely is a query the business can keep relying on after you move on to the next problem. These are the habits that made the biggest difference for me.</p>
+<h2>Build it in named steps</h2>
+<p>Long queries become readable when each step has a name. Common table expressions let you break the logic into stages that read top to bottom, each doing one thing: pick the rows, clean them, join them, aggregate them.</p>
+<pre><code>with closed_deals as (
+  select opportunity_id, account_id, close_date, amount_usd
+  from crm.opportunities
+  where is_won = true
+    and close_date &gt;= '2026-01-01'
+),
+
+deals_with_segment as (
+  select d.*, a.segment
+  from closed_deals d
+  join crm.accounts a on a.account_id = d.account_id
+)
+
+select segment,
+       date_trunc('month', close_date) as close_month,
+       count(*)        as deals,
+       sum(amount_usd) as bookings_usd
+from deals_with_segment
+group by 1, 2
+order by 1, 2;</code></pre>
+<p>Someone new to this query can check each step on its own by selecting from it. That is the real benefit: you can test the middle of the logic, not just the final answer.</p>
+<h2>Say why, not what</h2>
+<p>Comments that repeat the code are noise. Comments that explain a business rule are the most valuable lines in the file. “Exclude internal accounts” tells me nothing the filter does not. “Exclude partner-sourced renewals because finance books them in a separate ledger” tells me why the filter exists and who to ask before removing it. Every hard-coded date, magic number, or unusual exclusion deserves one sentence of why.</p>
+<h2>Be explicit about grain</h2>
+<p>The most common bug I see in revenue SQL is a join that quietly changes the grain of the data. You join opportunities to products, and suddenly one deal appears three times and bookings are triple counted. The fix is to state the grain of each step, in a comment or in the name, and to check it. A quick test that the count of rows equals the count of distinct keys catches most of these before they reach a dashboard.</p>
+<pre><code>-- Grain check: one row per opportunity
+select count(*) as row_count, count(distinct opportunity_id) as key_count
+from deals_with_segment;</code></pre>
+<h2>Name things for the reader</h2>
+<p>Column names are documentation. <code>amount_usd</code> is better than <code>amt</code>, and <code>bookings_usd</code> is better than <code>sum_1</code>. Include units and currencies in names when they matter. Use the same name for the same concept everywhere, so that <code>close_date</code> in one model means exactly what it means in the next. Aliases like <code>a</code>, <code>b</code>, and <code>c</code> save a few keystrokes and cost every future reader a minute of decoding.</p>
+<h2>Keep logic in one place</h2>
+<p>If the definition of a won deal is written into ten dashboards, it will eventually be written ten slightly different ways. Put shared logic in one model or view and have everything else read from it. When the definition changes, you change it once, and every report moves together. This is also where a metric dictionary earns its keep: the definition in the document should point to the model that implements it.</p>
+<h2>Leave it better than you found it</h2>
+<p>You will not rewrite every old query, and you should not try. But each time you touch one, leave it a little clearer: rename a cryptic column, split one tangled step into two, add the comment you wished had been there. Over a year, that adds up to a codebase other people can work in, which is the only kind that survives a reorganization.</p>
+<p>Correct SQL answers today’s question. Maintainable SQL keeps answering it after you are no longer the one being asked.</p>
+<p><em>Opinions are my own, not my employer’s.</em></p>
+<nav class="related" aria-label="Related writing">
+<h2>Related</h2>
+<ul class="rows posts">
+<li><a class="label" href="/writing/teaching-yourself-sql-in-ops/">Teaching yourself SQL when your job is ops</a></li>
+<li><a class="label" href="/writing/snowflake-sql-patterns-for-revenue-reporting/">Snowflake SQL patterns for revenue reporting</a></li>
+<li><a class="label" href="/writing/a-status-file-for-every-project/">A status file for every project</a></li>
+</ul>
+</nav>
+<p class="post-footer">Written by <a href="/about/">Malek Damiri</a>, Head of Revenue Operations. <a href="/writing/">More writing</a>.</p>
+</article>
+</div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<span>&copy; 2026 Malek Damiri · Atlanta, Georgia</span>
+<span><a href="/photos/">Photos</a> · <a href="/links/">Profiles</a> · <a href="https://www.linkedin.com/in/malekdamiri/" rel="me noopener">LinkedIn</a> · <a href="https://malekdamiri.org/about/" rel="me noopener">malekdamiri.org</a> · <a href="https://www.pinterest.com/malekdamiri43/malek-damiri/" rel="me noopener">Pinterest</a> · <a href="https://www.flickr.com/photos/128322174@N02/" rel="me noopener">Flickr</a> · <a href="https://hackernoon.com/u/malekdamiri" rel="me noopener">HackerNoon</a></span>
+</div>
+</footer>
+</body>
+</html>
