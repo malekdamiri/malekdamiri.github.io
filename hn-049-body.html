@@ -1,0 +1,75 @@
+<p>"Enterprise new logos up 50% month over month." It sounds like a great month. It means the team closed six deals instead of four.</p>
+<p>Percent change is the default way to report movement in a business review, and for big numbers it works fine. For small numbers, it mostly reports noise, and it reports noise in the most dramatic possible way. A segment that closes a handful of deals a month will double or halve regularly with nothing at all changing underneath. Every one of those swings gets a slide, a question, and an explanation that isn't true.</p>
+<h2>How much noise?</h2>
+<p>Deals that arrive independently at a steady average rate follow what statisticians call a Poisson distribution. The key property: the typical random variation is about the square root of the average. Ten deals a month will typically vary by about three. A hundred will vary by about ten. In percentage terms, the smaller the number, the bigger the swings.</p>
+<p>I simulated pairs of months where nothing changes at all: the same average rate both months. Then I measured the month-over-month percent change.</p>
+<pre><code class="language-python">"""Month-over-month % change when nothing changes at all: deals arrive at a steady average rate."""
+import math
+import random
+
+random.seed(49)
+
+
+def poisson(lam):
+    # Knuth's method; fine for these sizes
+    l, k, p = math.exp(-lam), 0, 1.0
+    while True:
+        p *= random.random()
+        if p &lt;= l:
+            return k
+        k += 1
+
+
+print("deals a month   typical swing   months with a swing of 50%+   months it 'doubles or halves'")
+for lam in (4, 10, 25, 100, 400):
+    changes = []
+    for _ in range(20_000):
+        a, b = poisson(lam), poisson(lam)
+        if a &gt; 0:
+            changes.append(b / a - 1)
+    changes.sort()
+    typical = sorted(abs(c) for c in changes)[len(changes) // 2]
+    big = sum(abs(c) &gt;= 0.5 for c in changes) / len(changes)
+    extreme = sum(c &gt;= 1.0 or c &lt;= -0.5 for c in changes) / len(changes)
+    print(f"{lam:&gt;13d}   {typical:&gt;12.0%}   {big:&gt;27.0%}   {extreme:&gt;28.0%}")
+
+# a 90% range for a count, to show next to it instead of a percent change
+def poisson_quantile(lam, q):
+    k, p = 0, math.exp(-lam)
+    cdf = p
+    while cdf &lt; q:
+        k += 1
+        p *= lam / k
+        cdf += p
+    return k
+
+
+print("\nexpect about this many deals in 9 months out of 10:")
+for lam in (4, 10, 25, 100):
+    print(f"  average {lam:&gt;3d}: {poisson_quantile(lam, 0.05)} to {poisson_quantile(lam, 0.95)}")</code></pre>
+<pre><code>deals a month   typical swing   months with a swing of 50%+   months it 'doubles or halves'
+            4            50%                           53%                            43%
+           10            30%                           29%                            17%
+           25            19%                           10%                             2%
+          100            10%                            0%                             0%
+          400             5%                            0%                             0%</code></pre>
+<p>At four deals a month, the typical month-over-month change is 50%. More than half of months show a swing of 50% or more, and 43% of months either double or halve, all from pure chance. At ten deals a month, a 30% swing is typical. Only around a hundred a month does percent change start to mean much on its own.</p>
+<p>Now think about a monthly business review that breaks bookings down by segment, region, and product line. Most of those cells contain small numbers. Most of their percent changes are noise.</p>
+<h2>What to show instead</h2>
+<p><strong>The count, with a normal range.</strong> Instead of "up 50%," show "6 deals; normal range 1 to 8." The second half of the simulation output gives the range a steady process produces nine months out of ten:</p>
+<pre><code>expect about this many deals in 9 months out of 10:
+  average   4: 1 to 8
+  average  10: 5 to 15
+  average  25: 17 to 33
+  average 100: 84 to 117</code></pre>
+<p>If a segment that averages four deals closes six, that's well within normal. If it closes zero for three months running, that's worth a question. The range does the filtering for you.</p>
+<p><strong>Longer periods.</strong> A quarter has three times the deals of a month, so its percent changes swing only a little more than half as much. For small segments, quarterly or trailing three-month numbers are much more useful than monthly ones.</p>
+<p><strong>Absolute changes.</strong> "Two more deals than last month" is honest about scale in a way "up 50%" isn't.</p>
+<p><strong>Rolled-up numbers first.</strong> Report the total, where the counts are big enough to be meaningful, and only break down into segments when the total moves or when someone asks.</p>
+<h2>Rates have the same problem</h2>
+<p>Win rates, conversion rates, and churn rates computed on small groups swing just as much. A rep with ten opportunities in a quarter and a 30% true win rate will show anywhere from 10% to 50% fairly often. A small customer segment's churn rate can triple from one quarter to the next because two customers left instead of one.</p>
+<p>The same advice applies. Show the counts behind the rate, use longer periods for small groups, and treat any rate built on fewer than a few dozen observations as a rough indication.</p>
+<h2>Why it matters</h2>
+<p>The cost of reporting noise isn't just wasted slides. Teams get praised or questioned for movements they didn't cause. People learn to craft explanations for random variation, which makes them worse at recognizing real changes when they come. And leadership attention, the scarcest resource in any review, goes to cells that are bouncing around randomly instead of to the few that have actually moved.</p>
+<p>A rule I'd adopt: no percent change in a business review on a base smaller than about 25. Below that, show the count and its normal range. It removes most of the noise from the conversation and leaves the real changes easier to see.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about reporting, metrics, and telling signal from noise at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
