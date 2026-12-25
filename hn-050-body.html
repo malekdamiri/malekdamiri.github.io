@@ -1,0 +1,61 @@
+<p>Here's a quarterly review that happens more often than you'd think. The company win rate fell from 35% to 28%. Leadership asks what went wrong. The SMB team points out that its win rate went up. The enterprise team points out that its win rate went up too. Both are telling the truth, and the total still fell.</p>
+<p>This isn't a data error. It's Simpson's paradox: a trend that appears in every group can reverse when the groups are combined. It shows up any time the mix between groups shifts, and in sales, the mix shifts all the time.</p>
+<h2>The numbers</h2>
+<p>Four rows of data:</p>
+<pre><code>quarter,segment,opportunities,won
+Q1,SMB,800,320
+Q1,Enterprise,200,30
+Q2,SMB,400,172
+Q2,Enterprise,600,108</code></pre>
+<pre><code class="language-sql">-- win rate by segment and in total, Q1 vs Q2
+select segment, quarter, opportunities, won, round(won / opportunities, 3) as win_rate
+from deals
+union all
+select 'Total', quarter, sum(opportunities), sum(won), round(sum(won) / sum(opportunities), 3)
+from deals
+group by quarter
+order by 1 desc, 2;</code></pre>
+<pre><code>   segment quarter  opportunities   won  win_rate
+     Total      Q1         1000.0 350.0      0.35
+     Total      Q2         1000.0 280.0      0.28
+       SMB      Q1          800.0 320.0      0.40
+       SMB      Q2          400.0 172.0      0.43
+Enterprise      Q1          200.0  30.0      0.15
+Enterprise      Q2          600.0 108.0      0.18</code></pre>
+<p>SMB went from 40% to 43%. Enterprise went from 15% to 18%. Both up three points. The total went from 35% to 28%, down seven.</p>
+<h2>What happened</h2>
+<p>The company moved upmarket. In Q1, 80% of opportunities were SMB, which wins at around 40%. In Q2, 60% were enterprise, which wins at under 20%. Enterprise deals are harder to win, so a pipeline with more of them has a lower overall win rate, even if every team is getting better.</p>
+<p>The total win rate is a weighted average of the segment win rates, and the weights changed. Nobody did anything wrong. The strategy changed the mix, and the mix moved the total.</p>
+<h2>Separating the two effects</h2>
+<p>To see how much of the change came from performance and how much from mix, hold the mix constant. Apply each quarter's segment win rates to Q1's segment mix:</p>
+<pre><code class="language-sql">-- hold the segment mix fixed at Q1's, apply each quarter's win rates
+with rates as (
+    select quarter, segment, won / opportunities as rate from deals
+),
+q1_mix as (
+    select segment, opportunities / sum(opportunities) over () as share from deals where quarter = 'Q1'
+)
+select r.quarter, round(sum(r.rate * m.share), 3) as win_rate_at_q1_mix
+from rates r join q1_mix m using (segment)
+group by r.quarter
+order by r.quarter;</code></pre>
+<pre><code>quarter  win_rate_at_q1_mix
+     Q1                0.35
+     Q2                0.38</code></pre>
+<p>At a constant mix, the win rate improved from 35% to 38%. That's the performance story. The fall to 28% is the mix story. Both are true, and they call for completely different responses.</p>
+<p>If you only see the total, you'd conclude sales execution got worse. You might change the sales process, retrain the team, or change leadership, in response to a decline that was caused by a deliberate strategy that's working.</p>
+<h2>Where it shows up</h2>
+<p>Anywhere a total combines groups with different rates and the mix between them can change.</p>
+<p><strong>Win rate by segment, region, or source.</strong> Inbound leads usually win more often than outbound. A quarter with more outbound pipeline will show a lower overall win rate.</p>
+<p><strong>Churn by customer size.</strong> Small customers churn more. A customer base shifting toward small customers shows rising total churn, even if churn in every size band is falling.</p>
+<p><strong>Conversion by channel.</strong> A marketing push in a lower-converting channel lowers total conversion while every channel holds steady.</p>
+<p><strong>Average deal size.</strong> A shift toward one product or segment moves the average without anything changing within any group.</p>
+<p><strong>Sales cycle by deal type.</strong> More enterprise deals lengthen the average cycle, even if each type is closing faster.</p>
+<h2>How to report it</h2>
+<p><strong>Always show the breakdown next to the total.</strong> If a total moves, the first question is whether the components moved or the mix did. The breakdown answers it at a glance.</p>
+<p><strong>Report mix explicitly.</strong> Show the share of pipeline or customers in each group, quarter over quarter. A shift in mix is information in its own right, often the result of a strategy decision.</p>
+<p><strong>Add a mix-adjusted line.</strong> For key ratios like win rate and churn, show the total at a constant mix next to the actual total. The gap between them is the mix effect.</p>
+<p><strong>Ask which groups matter before slicing.</strong> Simpson's paradox can appear or disappear depending on how you group the data. The groups should be ones with a real reason to behave differently, like segment or source, chosen before you look at the results, not ones picked because they tell an interesting story.</p>
+<h2>The point</h2>
+<p>A total is an average, and averages depend on their weights. When a ratio falls, check whether the teams got worse or the mix changed before deciding what to fix. In this example, every team improved and the strategy worked. The total was the only number that said otherwise.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about the statistics hiding in sales and revenue reports at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
