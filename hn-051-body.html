@@ -1,0 +1,95 @@
+<p>Every sales org has a version of this story. A rep finishes the quarter at 55% of quota. They get put on a coaching plan, extra pipeline reviews, maybe a performance plan. Next quarter they finish at 75%. The coaching worked.</p>
+<p>Meanwhile the rep who finished at 135% and got the award at the kickoff drops to 100%. People wonder whether the recognition went to their head.</p>
+<p>Both stories might be true. But both are also exactly what you'd see if nothing changed at all. That's regression to the mean, and it's one of the most common ways sales reports fool people.</p>
+<h2>Why it happens</h2>
+<p>A rep's attainment in a quarter is part skill and part luck. Skill is territory, ability, effort. Luck is which deals happened to land before the quarter ended, which champion left, which big account had budget freed up.</p>
+<p>When you pick the reps with the worst quarter, you're picking people who are partly low-skill and partly unlucky. Next quarter, the skill stays and the luck resets. On average, they improve. The same thing works in reverse at the top: the best quarter selects for good luck, and the luck doesn't repeat.</p>
+<p>No coaching, no complacency. Just selection on a noisy number.</p>
+<h2>A simulation where nothing changes</h2>
+<p>To show it, I simulated 60 reps. Each has a fixed true skill, drawn around 95% of quota. Each quarter, attainment is that skill plus random luck. Nothing changes from quarter to quarter: no coaching, no awards, no learning.</p>
+<pre><code class="language-python">import numpy as np, csv
+rng = np.random.default_rng(51)
+n = 60
+skill = rng.normal(0.95, 0.12, n)
+with open("attainment.csv", "w", newline="") as f:
+    w = csv.writer(f); w.writerow(["rep_id", "quarter", "attainment"])
+    for q in ("Q1", "Q2", "Q3", "Q4"):
+        luck = rng.normal(0, 0.20, n)
+        for i in range(n):
+            w.writerow([i + 1, q, round(float(skill[i] + luck[i]), 3)])</code></pre>
+<p>Now rank reps by Q1 attainment, split them into five groups, and look at Q2:</p>
+<pre><code class="language-sql">with q1 as (
+  select rep_id, attainment as q1,
+         ntile(5) over (order by attainment) as q1_quintile
+  from attainment where quarter = 'Q1'
+),
+q2 as (
+  select rep_id, attainment as q2 from attainment where quarter = 'Q2'
+)
+select q1_quintile,
+       round(avg(q1), 2) as avg_q1,
+       round(avg(q2), 2) as avg_q2,
+       round(avg(q2) - avg(q1), 2) as change
+from q1 join q2 using (rep_id)
+group by q1_quintile
+order by q1_quintile;</code></pre>
+<pre><code> q1_quintile  avg_q1  avg_q2  change
+           1    0.57    0.73    0.17
+           2    0.83    0.86    0.03
+           3    0.96    0.98    0.02
+           4    1.11    0.99   -0.13
+           5    1.34    1.00   -0.34</code></pre>
+<p>The bottom fifth improved by 17 points. The top fifth fell by 34. The middle barely moved. In this data, nobody's skill changed. Every bit of that movement is the luck in Q1 not showing up again in Q2.</p>
+<p>If this were a real sales org and the bottom group had been coached, the coaching program would look like a success. If the top group had been promoted, the promotions would look like a curse.</p>
+<h2>How much of attainment is skill?</h2>
+<p>The size of the effect depends on how repeatable attainment is. You can measure that with the correlation between one period and the next:</p>
+<pre><code class="language-sql">with wide as (
+  select rep_id,
+         max(attainment) filter (where quarter = 'Q1') as q1,
+         max(attainment) filter (where quarter = 'Q2') as q2,
+         max(attainment) filter (where quarter = 'Q3') as q3,
+         max(attainment) filter (where quarter = 'Q4') as q4
+  from attainment group by rep_id
+)
+select round(corr(q1, q2), 2) as q1_vs_q2,
+       round(corr(q2, q3), 2) as q2_vs_q3,
+       round(corr(q3, q4), 2) as q3_vs_q4,
+       round(corr((q1 + q2) / 2, (q3 + q4) / 2), 2) as h1_vs_h2
+from wide;</code></pre>
+<pre><code> q1_vs_q2  q2_vs_q3  q3_vs_q4  h1_vs_h2
+     0.42      0.17      0.13      0.41</code></pre>
+<p>Quarter to quarter, the correlation ranges from 0.13 to 0.42. That swing is itself a warning: with 60 reps, one pair of quarters can make attainment look much more or much less repeatable than it is. I built this simulation so the true quarter-to-quarter correlation is about 0.26, meaning roughly a quarter of the variation in a single quarter is skill and the rest is luck.</p>
+<p>Half-years are more stable. Averaging two quarters cuts the luck in half, and the correlation between first-half and second-half averages is 0.41. Longer windows show more of the skill.</p>
+<p>Run this on your own attainment history. If the quarter-to-quarter correlation is low, a single quarter tells you little about a rep, and the bottom and top of any ranking will drift toward the middle on their own.</p>
+<h2>The only fix is a comparison group</h2>
+<p>The way to know whether coaching works is to compare coached reps with similar reps who weren't coached. In the simulation, I took the 12 lowest Q1 performers and labeled half of them "coached." Again, coaching does nothing in this data.</p>
+<pre><code class="language-sql">-- bottom 12 reps in Q1: the first 6 by rep_id got "coaching", the rest did not
+with q1 as (
+  select rep_id, attainment as q1,
+         row_number() over (order by attainment) as rank_from_bottom
+  from attainment where quarter = 'Q1'
+),
+bottom as (
+  select *, case when row_number() over (order by rep_id) &lt;= 6
+                 then 'coached' else 'not coached' end as grp
+  from q1 where rank_from_bottom &lt;= 12
+)
+select grp, count(*) as reps,
+       round(avg(b.q1), 2) as avg_q1,
+       round(avg(a.attainment), 2) as avg_q2
+from bottom b join attainment a
+  on a.rep_id = b.rep_id and a.quarter = 'Q2'
+group by grp order by grp;</code></pre>
+<pre><code>        grp  reps  avg_q1  avg_q2
+    coached     6    0.56    0.75
+not coached     6    0.57    0.71</code></pre>
+<p>Both groups improved by roughly 15 to 20 points. Without the second row, the first row looks like proof. With it, you can see the improvement happens either way. The small gap between them is noise; six reps per group is far too few to read anything into it.</p>
+<p>In a real org, you rarely get to hold coaching back from struggling reps, and you shouldn't need to. But you can compare against history: how much did the bottom quintile improve in past quarters, before the program existed? That's your baseline. The program's effect is the improvement above it.</p>
+<h2>What to do with this</h2>
+<p><strong>Don't judge reps on one quarter.</strong> Use a rolling two or four quarters for performance plans, rankings, and awards. The longer window is closer to skill.</p>
+<p><strong>Expect the bottom to improve and the top to fall.</strong> Treat it as the default. A coaching program has to beat the natural rebound to claim credit.</p>
+<p><strong>Measure repeatability once a year.</strong> The quarter-to-quarter correlation of attainment tells you how much weight a single quarter deserves. It also tells you how noisy your quota setting and territory design are.</p>
+<p><strong>Set quotas with this in mind.</strong> If next year's quota is based on this year's best quarter, top reps will look like they slipped. Base quotas on longer history or on territory potential, not on peaks.</p>
+<h2>The point</h2>
+<p>When you select people for being extreme on a noisy measure, they'll look less extreme next time. That's not a story about the people. Before crediting a program or blaming a promotion, ask what would have happened if you'd done nothing. Usually, a fair amount of it would have happened anyway.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about the statistics hiding in sales and revenue reports at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
