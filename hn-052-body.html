@@ -1,0 +1,76 @@
+<p>The usual way to build an ideal customer profile goes like this. Pull a list of your current customers, ideally the happy ones. Look for what they have in common: industry, size, tech stack, region. Whatever shows up most often becomes the ICP. Marketing targets it, sales prioritizes it, and the next year's pipeline looks even more like it.</p>
+<p>The problem is that your current customers are survivors. They're the deals you won, from the pipeline you happened to generate, that didn't churn. Looking only at them tells you where you've been fishing, not where the fish are.</p>
+<h2>A simulated example</h2>
+<p>I simulated 3,000 opportunities over two years across four industries. Marketing has mostly targeted software companies, so 60% of the pipeline is software. Each industry has its own win rate and 12-month retention, which I set in the simulation so we can check which view of the data finds them.</p>
+<pre><code class="language-python">import numpy as np, csv
+rng = np.random.default_rng(52)
+industries = {  # share of pipeline, win rate, 12-month retention, avg ACV
+    "Software":      (0.60, 0.20, 0.78, 24000),
+    "Healthcare":    (0.15, 0.34, 0.93, 30000),
+    "Manufacturing": (0.15, 0.30, 0.90, 26000),
+    "Retail":        (0.10, 0.14, 0.70, 18000),
+}
+names = list(industries)
+shares = [industries[k][0] for k in names]
+with open("opportunities.csv", "w", newline="") as f:
+    w = csv.writer(f)
+    w.writerow(["opp_id", "industry", "won", "acv", "retained_12m"])
+    for i in range(3000):
+        ind = names[rng.choice(len(names), p=shares)]
+        _, wr, ret, acv = industries[ind]
+        won = rng.random() &lt; wr
+        amount = round(float(rng.lognormal(np.log(acv), 0.4)), -2)
+        retained = bool(won and rng.random() &lt; ret)
+        w.writerow([i + 1, ind, int(won), amount, int(retained)])</code></pre>
+<h2>The customer-list view</h2>
+<p>Here's the standard ICP exercise: who are our current customers?</p>
+<pre><code class="language-sql">-- the usual ICP exercise: look at who your current customers are
+select industry,
+       count(*) as current_customers,
+       round(100.0 * count(*) / sum(count(*)) over (), 0) as pct_of_customers
+from opportunities
+where won = 1 and retained_12m = 1
+group by industry
+order by current_customers desc;</code></pre>
+<pre><code>     industry  current_customers  pct_of_customers
+     Software                293              48.0
+   Healthcare                149              24.0
+Manufacturing                129              21.0
+       Retail                 39               6.0</code></pre>
+<p>Software is nearly half the customer base. By the usual logic, software is the ICP and the other industries are secondary.</p>
+<h2>The full view</h2>
+<p>Now include the deals you lost and the customers who left. For each industry, count opportunities, win rate, retention, and the retained annual contract value you get per opportunity worked:</p>
+<pre><code class="language-sql">select industry,
+       count(*) as opportunities,
+       round(avg(won), 2) as win_rate,
+       round(sum(retained_12m) * 1.0 / sum(won), 2) as retention_12m,
+       round(avg(acv) filter (where won = 1), -2) as avg_won_acv,
+       round(sum(acv) filter (where retained_12m = 1) / count(*), -2)
+         as retained_acv_per_opp
+from opportunities
+group by industry
+order by retained_acv_per_opp desc;</code></pre>
+<pre><code>     industry  opportunities  win_rate  retention_12m  avg_won_acv  retained_acv_per_opp
+   Healthcare            461      0.34           0.96      31700.0               10200.0
+Manufacturing            439      0.31           0.93      28200.0                8400.0
+     Software           1793      0.21           0.77      26500.0                4300.0
+       Retail            307      0.16           0.80      18800.0                2400.0</code></pre>
+<p>The ranking flips. A healthcare opportunity is worth about $10,200 in retained ACV a year later. A software opportunity is worth $4,300. Healthcare deals win more often, are a bit larger, and churn far less. Software leads the customer list only because it had four times as many opportunities.</p>
+<p>The customer list measured where the pipeline came from. The full view measures what each kind of opportunity is worth.</p>
+<h2>Where the survivorship comes from</h2>
+<p>There are three filters between "companies in the market" and "current customers," and each one hides information.</p>
+<p><strong>What you targeted.</strong> If marketing only went after one segment, the others barely show up in the pipeline. A segment can be a great fit and still look small because nobody tried.</p>
+<p><strong>What you won.</strong> Looking at won deals alone hides the win rate. A segment with lots of wins might also have lots of losses.</p>
+<p><strong>What stayed.</strong> Looking at current customers hides churn. A segment with lots of customers might also have lost a lot of them. If you only pull active accounts, the churned ones are gone from the data before you start.</p>
+<p>The fix for each is the same: start from the opportunity, not the customer, and keep every outcome.</p>
+<h2>How to build the ICP instead</h2>
+<p><strong>Start from all opportunities, won and lost.</strong> Include closed-lost deals and deals that went nowhere. They're the denominator.</p>
+<p><strong>Include churned customers.</strong> Pull customers who were won in a past period, whether or not they're active today. Retention by segment comes from this.</p>
+<p><strong>Compare value per opportunity, not count of customers.</strong> The question is where a unit of sales effort produces the most retained revenue. Win rate times retention times deal size answers that.</p>
+<p><strong>Check sample sizes.</strong> A segment with 15 opportunities and a great win rate might be luck. Treat small segments as hypotheses to test with more pipeline, not conclusions.</p>
+<p><strong>Separate fit from targeting.</strong> If a segment looks good per opportunity but has little pipeline, the next step is an experiment: put real marketing effort into it for a quarter and see whether the numbers hold at a larger scale.</p>
+<h2>A note on the simulation</h2>
+<p>The industries, rates, and deal sizes here are invented. I set healthcare and manufacturing up to win and retain better, and the full view found that. In real data, the differences will be messier and some will be noise. The method still holds: the customer list alone can't tell you which segment is better, because it only contains the survivors.</p>
+<h2>The point</h2>
+<p>An ICP built from the customer list will mostly describe your past targeting. To find the customers worth going after, count the ones you lost and the ones who left, and measure the value of each opportunity, not the size of each group.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about the statistics hiding in sales and revenue reports at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
