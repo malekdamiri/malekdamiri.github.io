@@ -1,0 +1,64 @@
+<p>Most renewal forecasts are a list. Customer success goes through every renewal due next quarter and marks each one: likely, at risk, or lost. The forecast is the ARR of the "likely" accounts.</p>
+<p>That gives you a single number with no sense of how wrong it might be, and no way to see which accounts the number actually depends on. Treating each renewal as a probability fixes both, with a few lines of SQL.</p>
+<h2>The data</h2>
+<p>I simulated 80 renewals due next quarter. Each has an ARR and a probability of renewing. In practice, the probability would come from your own renewal history by segment, or from a churn model, ideally checked against past outcomes. Here, they're drawn to look like a typical book: most accounts likely to renew, a handful in doubt.</p>
+<pre><code class="language-python">import numpy as np, csv
+rng = np.random.default_rng(54)
+with open("renewals.csv", "w", newline="") as f:
+    w = csv.writer(f); w.writerow(["account_id", "arr", "p_renew"])
+    for i in range(80):
+        arr = round(float(rng.lognormal(np.log(40000), 1.0)), -3)
+        p = round(float(np.clip(rng.beta(6, 1.6), 0.2, 0.99)), 2)
+        w.writerow([i + 1, arr, p])</code></pre>
+<h2>Three forecasts from the same data</h2>
+<pre><code class="language-sql">select count(*) as renewals,
+       round(sum(arr) / 1e6, 2) as arr_up_m,
+       round(sum(arr) filter (where p_renew &gt;= 0.7) / 1e6, 2) as list_forecast_m,
+       round(sum(arr * p_renew) / 1e6, 2) as expected_m,
+       round(sqrt(sum(arr * arr * p_renew * (1 - p_renew))) / 1e6, 2) as std_dev_m
+from renewals;</code></pre>
+<pre><code> renewals  arr_up_m  list_forecast_m  expected_m  std_dev_m
+       80      5.17             3.97        4.04       0.41</code></pre>
+<p>$5.17M is up for renewal. The list method counts every account with at least a 70% chance as renewed and the rest as lost: $3.97M.</p>
+<p>The expected value multiplies each account's ARR by its probability and adds them up: $4.04M. That's the average outcome if these probabilities are right.</p>
+<p>In this case the two numbers happen to be close. That's luck: the list rounds some accounts up to 100% and others down to zero, and here the errors roughly cancel. On a different book they won't. The bigger difference is the last column.</p>
+<h2>The spread</h2>
+<p>Each renewal is a coin flip with its own odds. The variance of one renewal is ARR squared times p times (1 - p). Add them up and take the square root, and you get the standard deviation of the total: $0.41M.</p>
+<p>To get a range people can read, simulate it. Flip every coin 20,000 times:</p>
+<pre><code class="language-python">import numpy as np, pandas as pd
+r = pd.read_csv("renewals.csv")
+rng = np.random.default_rng(0)
+sims = (rng.random((20000, len(r))) &lt; r.p_renew.values) @ r.arr.values
+p10, p50, p90 = np.percentile(sims, [10, 50, 90]) / 1e6
+print(f"P10 {p10:.2f}M  P50 {p50:.2f}M  P90 {p90:.2f}M")</code></pre>
+<pre><code>P10 3.48M  P50 4.06M  P90 4.55M</code></pre>
+<p>There's a one-in-ten chance renewals come in below $3.48M and a one-in-ten chance they come in above $4.55M. That's a range of over a million dollars on a $4M forecast. The list method gave one number and implied far more certainty than this book has.</p>
+<p>This assumes renewals are independent. If a market downturn hits many customers at once, the real range is wider. Treat this spread as a floor on the uncertainty, not the whole of it.</p>
+<h2>Which accounts drive the range</h2>
+<p>The range doesn't come evenly from all 80 accounts. Each account's share of the total variance shows where it comes from:</p>
+<pre><code class="language-sql">-- which accounts drive the uncertainty: share of total variance
+select account_id, arr, p_renew,
+       round(arr * (1 - p_renew)) as expected_loss,
+       round(100 * arr * arr * p_renew * (1 - p_renew)
+             / sum(arr * arr * p_renew * (1 - p_renew)) over (), 1) as pct_of_variance
+from renewals
+order by pct_of_variance desc
+limit 6;</code></pre>
+<pre><code> account_id      arr  p_renew  expected_loss  pct_of_variance
+         72 508000.0     0.78       111760.0             26.6
+          3 429000.0     0.73       115830.0             21.8
+         50 342000.0     0.59       140220.0             17.0
+         40 208000.0     0.70        62400.0              5.5
+         14 201000.0     0.75        50250.0              4.5
+         26 160000.0     0.69        49600.0              3.3</code></pre>
+<p>Three accounts produce 65% of the uncertainty in the whole quarter. They're large, and none of them is close to certain. Account 72 is marked likely at 78%, and the list method counts all $508K as safe. But it's the single biggest source of risk in the forecast.</p>
+<p>That's the most useful output of the whole exercise. A list sorted by risk status puts small, nearly-lost accounts at the top. A list sorted by share of variance puts the accounts that will decide whether the quarter lands at the top. Those three accounts deserve executive sponsors, early renewal conversations, and a weekly check-in until they sign.</p>
+<h2>How to roll this out</h2>
+<p><strong>Get probabilities from history first.</strong> Look at past renewal rates by segment, contract size, and health signals. A simple table of historical rates is a fine start, and better than a judgment call on each account.</p>
+<p><strong>Let CS adjust, but record the adjustment.</strong> Customer success knows things the data doesn't. Let them move a probability up or down, and keep both numbers. After a few quarters, you'll know whether the adjustments help.</p>
+<p><strong>Report expected value and a range.</strong> Give finance P10, P50, and P90, not a single number. The range is what they need for cash planning.</p>
+<p><strong>Rank by variance, not by risk label.</strong> Put the accounts that drive the range at the top of the review.</p>
+<p><strong>Check calibration every quarter.</strong> Of the accounts you gave 70% to 80%, did about three-quarters renew? If not, fix the probabilities before the next forecast.</p>
+<h2>The point</h2>
+<p>A renewal forecast is a sum of coin flips with different weights. Treat it that way, and you get an honest expected number, a range around it, and a short list of the accounts that actually decide the quarter.</p>
+<p><em>I'm Malek Damiri, head of revenue operations in Atlanta. I write about forecasting and revenue analytics at <a href="https://malekdamiri.com">malekdamiri.com</a>.</em></p>
